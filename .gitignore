@@ -5,3 +5,4 @@ dist
 crates/pontra-app/gen
 *.log
 packages/*/dist
+crates/pontra-app/binaries

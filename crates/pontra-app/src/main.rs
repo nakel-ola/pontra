@@ -29,6 +29,7 @@ pub struct AppState {
 }
 
 fn main() {
+    use_bundled_adapter();
     pontra_core::util_path::widen_path();
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| show_popover(app)))
@@ -70,6 +71,10 @@ fn main() {
             std::fs::create_dir_all(&data_dir)?;
             let log_file = data_dir.join("pontra.log");
             init_logging(&log_file);
+            match std::env::var_os("PONTRA_CLAUDE_ACP") {
+                Some(path) => tracing::info!("Claude adapter: bundled ({})", path.to_string_lossy()),
+                None => tracing::info!("Claude adapter: fetched with npx"),
+            }
 
             let version = app.package_info().version.to_string();
             let pontra = tauri::async_runtime::block_on(Pontra::open(data_dir.clone(), &version))?;
@@ -231,5 +236,20 @@ fn init_logging(file: &std::path::Path) {
     match std::fs::OpenOptions::new().create(true).append(true).open(file) {
         Ok(file) => tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(Mutex::new(file)).init(),
         Err(_) => tracing_subscriber::fmt().with_env_filter(filter).init(),
+    }
+}
+
+/// The Claude adapter ships inside the app, next to this program. Point the
+/// engine at it, so a first task never waits for a download. (Run before any
+/// thread starts; without it, development runs fetch the pinned version.)
+fn use_bundled_adapter() {
+    if std::env::var_os("PONTRA_CLAUDE_ACP").is_some() {
+        return;
+    }
+    let name = if cfg!(windows) { "claude-agent-acp.exe" } else { "claude-agent-acp" };
+    let Some(adapter) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(|dir| dir.join(name))) else { return };
+    if adapter.is_file() {
+        // SAFETY: called first thing in main, before any other thread exists.
+        unsafe { std::env::set_var("PONTRA_CLAUDE_ACP", adapter) };
     }
 }
