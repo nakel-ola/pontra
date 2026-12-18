@@ -2,7 +2,7 @@
 // and the websites you use.
 import {
   invoke, listen, onSnapshot, current, refresh, esc, tokens, mmss, clock, icon, art, accountLogo, accountName,
-  codeDigits, pairTitle, pairLead, pairControls, pairSentence, wirePairControls, approve, computerWord, toolName,
+  codeDigits, pairTitle, pairLead, pairControls, pairSentence, wirePairControls, approve, armed, computerWord, toolName,
   pri, ghost, update, watchUpdates, updateInfo, updateAction,
 } from './common.js'
 
@@ -91,7 +91,7 @@ function pairScreen(pair, s) {
       ${pair.code ? codeDigits(pair.code) : ''}
     </div>
     <div style="display:grid;gap:8px" data-pair-id="${esc(pair.id)}">${pairControls(pair, s, 'popover')}</div>
-    <div class="pair2">${ghost('Reject', `data-act="reject" data-id="${esc(pair.id)}"`)}${pri('Approve', icon.check(), `data-act="approve" data-id="${esc(pair.id)}" ${busy ? 'disabled' : ''}`)}</div>
+    <div class="pair2">${ghost('Reject', `data-act="reject" data-id="${esc(pair.id)}"`)}${pri('Approve', icon.check(), `data-act="approve" data-id="${esc(pair.id)}" ${busy || !armed(pair.id, render) ? 'disabled' : ''}`)}</div>
     <p class="small center" style="margin:0;padding:0 8px;line-height:1.5">${esc(sentence)}${sentence ? ' ' : ''}It can’t open files or run commands on this ${word}.</p>`
 }
 
@@ -105,7 +105,7 @@ function stepScreen(a) {
       <p class="p">${esc(a.description || 'You asked to check each step before it happens.')}</p>
     </div>
     ${input && input !== '{}' ? `<pre class="box">${esc(input.slice(0, 2000))}</pre>` : ''}
-    <div class="pair2">${ghost('Don’t allow', `data-act="deny-step" data-id="${esc(a.id)}"`)}${pri('Allow', icon.check(), `data-act="allow-step" data-id="${esc(a.id)}"`)}</div>`
+    <div class="pair2">${ghost('Don’t allow', `data-act="deny-step" data-id="${esc(a.id)}"`)}${pri('Allow', icon.check(), `data-act="allow-step" data-id="${esc(a.id)}" ${armed(a.id, render) ? '' : 'disabled'}`)}</div>`
 }
 
 function runningScreen(run, s) {

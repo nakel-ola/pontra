@@ -265,6 +265,29 @@ export function wirePairControls(root, rerender) {
   })
 }
 
+// A button that says yes to something that just appeared (a website asking to
+// connect, a step waiting for an OK) stays off for a moment. A click or Enter
+// meant for the screen before it then can't press it. The wait starts again
+// each time the window comes to the front.
+export const ARM_MS = 800
+const shownAt = new Map()
+let rearm = null
+export function armed(id, rerender) {
+  const now = Date.now()
+  rearm = rerender
+  if (!shownAt.has(id)) {
+    for (const [k, at] of shownAt) if (now - at > 3600e3) shownAt.delete(k)
+    shownAt.set(id, now)
+    setTimeout(rerender, ARM_MS + 20)
+  }
+  return now - shownAt.get(id) >= ARM_MS
+}
+window.addEventListener('focus', () => {
+  if (!shownAt.size) return
+  shownAt.clear()
+  rearm?.()
+})
+
 export async function approve(pair) {
   const s = current()
   const c = choiceFor(pair, s)

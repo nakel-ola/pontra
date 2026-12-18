@@ -2,7 +2,7 @@
 // AI tools (install, sign in), safety, then approve a website or finish.
 import {
   invoke, listen, onSnapshot, current, refresh, esc, icon, toolName, codeDigits, pairTitle, pairLead,
-  pairControls, wirePairControls, approve, computerWord,
+  pairControls, wirePairControls, approve, armed, computerWord,
 } from './common.js'
 
 const root = document.getElementById('app')
@@ -177,7 +177,7 @@ function footer(s) {
   let primary
   if (step === 'pair') {
     back = `<button class="obgh" data-act="reject">Reject${kc('esc')}</button>`
-    primary = `<button class="obtn" data-act="approve">Approve${kc('↵')}</button>`
+    primary = `<button class="obtn" data-act="approve" ${armed(s.pairs[0].id, render) ? '' : 'disabled'}>Approve${kc('↵')}</button>`
   } else if (step === 2 && sub?.kind === 'install') {
     primary = `<button class="obtn" disabled>Installing…${kc('↵')}</button>`
   } else if (step === 2 && sub?.kind === 'signin') {
