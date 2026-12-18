@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fabrikam Desk · Pontra demo</title>
+<link rel="icon" href="/brand/pontra-gummy.svg">
+<style>
+  :root {
+    --ink: #16201e; --ink-2: #4b5654; --ink-3: #87908e; --line: #e3e6e5; --bg: #f6f7f6; --card: #fff;
+    --teal: #0f766e; --teal-soft: #e6f2f0; --warn: #9a5b13; --warn-soft: #fbf1e4; --bad: #a23a32;
+    font: 14px/1.5 ui-sans-serif, -apple-system, "Segoe UI", Inter, sans-serif; color: var(--ink);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --ink: #e8ecea; --ink-2: #b4bcba; --ink-3: #7d8785; --line: #2a3230; --bg: #111615; --card: #181e1d; --teal: #2fb3a6; --teal-soft: #13302d; --warn: #e0a15a; --warn-soft: #2f2517; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); }
+  header { display: flex; align-items: center; gap: 10px; padding: 14px 24px; border-bottom: 1px solid var(--line); background: var(--card); }
+  header b { font-weight: 600; letter-spacing: -0.01em; }
+  header .crumb { color: var(--ink-3); }
+  main { display: grid; grid-template-columns: minmax(0, 1fr) 340px; gap: 20px; max-width: 1080px; margin: 24px auto; padding: 0 24px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 10px; }
+  .ticket { padding: 20px 22px; }
+  .ticket h1 { font-size: 18px; margin: 0 0 4px; letter-spacing: -0.01em; }
+  .meta { color: var(--ink-3); font-size: 13px; }
+  .message { margin: 16px 0 20px; padding: 14px 16px; border-radius: 8px; background: var(--bg); color: var(--ink-2); }
+  label.small { display: block; font-size: 12px; color: var(--ink-3); margin-bottom: 6px; }
+  textarea { width: 100%; min-height: 150px; resize: vertical; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 12px; }
+  textarea:focus, select:focus, button:focus-visible { outline: 2px solid var(--teal); outline-offset: 1px; }
+  .row { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+  button { font: inherit; border-radius: 7px; padding: 7px 13px; border: 1px solid var(--line); background: var(--card); color: var(--ink); cursor: pointer; }
+  button.primary { background: var(--teal); border-color: var(--teal); color: #fff; }
+  button:disabled { opacity: .5; cursor: default; }
+  aside { padding: 18px; display: flex; flex-direction: column; gap: 14px; align-self: start; }
+  aside h2 { font-size: 13px; margin: 0; display: flex; align-items: center; gap: 8px; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+  .dot.on { background: var(--teal); }
+  .dot.warn { background: var(--warn); }
+  .note { color: var(--ink-2); font-size: 13px; margin: 0; }
+  .code { font: 600 28px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: .18em; padding: 14px 0 6px; text-align: center; }
+  select { width: 100%; font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 7px; padding: 6px 8px; }
+  .steps { list-style: none; margin: 0; padding: 0; font-size: 13px; color: var(--ink-2); display: grid; gap: 4px; }
+  .steps li::before { content: "· "; color: var(--ink-3); }
+  .steps li.done::before { content: "✓ "; color: var(--teal); }
+  .steps li.failed::before { content: "✕ "; color: var(--bad); }
+  .banner { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); }
+  .muted { color: var(--ink-3); font-size: 12px; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<header>
+  <b>Fabrikam Desk</b><span class="crumb">/ Inbox / #4821</span>
+</header>
+<main>
+  <section class="card ticket">
+    <h1>Order arrived a week late</h1>
+    <div class="meta">Dana Whitfield · dana@example.com · Order A-1009 · 2 hours ago</div>
+    <div class="message">Hi, my order #A-1009 was supposed to arrive last Monday and only came today. I needed it for a birthday. Is there anything you can do?</div>
+    <label class="small" for="reply">Your reply</label>
+    <textarea id="reply" placeholder="Write a reply…"></textarea>
+    <div class="row">
+      <button class="primary" id="send" type="button">Send reply</button>
+      <span class="muted" id="sent"></span>
+    </div>
+  </section>
+
+  <aside class="card" id="ai" aria-live="polite"></aside>
+</main>
+
+<script type="module">
+import { createPontra, tool, ToolRefused } from '/packages/web/dist/index.js'
+
+const pontra = createPontra({
+  app: { name: 'Fabrikam Desk' },
+  abilities: [
+    { id: 'read_ticket', label: 'Read the ticket you have open' },
+    { id: 'draft_reply', label: 'Write drafts in the reply box' },
+    { id: 'apply_credit', label: 'Add store credit to an order', optional: true },
+  ],
+})
+
+const $ = (id) => document.getElementById(id)
+const ai = $('ai')
+const reply = $('reply')
+let pairing = null
+let task = null
+let steps = []
+let error = ''
+let models = []
+
+const tools = [
+  tool({
+    name: 'get_ticket', ability: 'read_ticket', readOnly: true,
+    description: 'The ticket the agent has open: customer, order and message.',
+    inputSchema: { type: 'object', properties: {} },
+    run: () => ({ id: 4821, customer: 'Dana Whitfield', order: 'A-1009', promised: 'Monday', delivered: 'today, 7 days late', message: document.querySelector('.message').textContent }),
+  }),
+  tool({
+    name: 'write_draft', ability: 'draft_reply',
+    description: 'Replace the reply box with a draft. The agent reviews and sends it.',
+    inputSchema: { type: 'object', properties: { body: { type: 'string' } }, required: ['body'] },
+    run: ({ body }) => {
+      if (!body?.trim()) throw new ToolRefused('body is empty')
+      reply.value = body
+      return 'Draft is in the reply box. The agent sends it.'
+    },
+  }),
+  tool({
+    name: 'apply_credit', ability: 'apply_credit',
+    description: 'Add store credit to the order, in US dollars (at most 25).',
+    inputSchema: { type: 'object', properties: { amount: { type: 'number' } }, required: ['amount'] },
+    run: ({ amount }) => {
+      if (!(amount > 0 && amount <= 25)) throw new ToolRefused('amount must be between 0 and 25')
+      return `Added $${amount} credit to A-1009`
+    },
+  }),
+]
+
+function render() {
+  const s = pontra.state
+  const head = (dot, text) => `<h2><span class="dot ${dot}"></span>${text}</h2>`
+  let html = ''
+  if (s === 'not-installed') {
+    html = head('', 'AI drafts') + `<p class="note">Draft replies with your own Claude or Codex. Install Pontra, the free desktop app that connects websites to your AI.</p>
+      <div class="row"><a href="https://pontra.dev/download" target="_blank" rel="noopener"><button class="primary" type="button">Get Pontra</button></a><button id="retry" type="button">I installed it</button></div>`
+  } else if (s === 'browser-blocked') {
+    html = head('warn', 'Your browser blocked Pontra') + `<p class="note">Allow this site to reach apps on your computer (site settings → Local network access), then try again.</p><div class="row"><button id="retry" type="button">Try again</button></div>`
+  } else if (s === 'pairing' || s === 'awaiting-approval') {
+    html = head('warn', s === 'pairing' ? 'Check Pontra' : 'Approve in Pontra') + `<p class="note">Pontra is asking you to connect Fabrikam Desk. Check the code matches:</p>
+      <div class="code">${pairing?.code ?? '······'}</div><div class="row"><button id="cancel" type="button">Cancel</button></div>`
+  } else if (s === 'connected' || s === 'running' || s === 'limit') {
+    const options = models.map((m) => `<option value="${m.account}|${m.model}" ${m.selected ? 'selected' : ''}>${m.account} · ${m.label}</option>`).join('')
+    html = head('on', 'AI drafts · your AI') + `<select id="model" aria-label="Model" ${s === 'running' ? 'disabled' : ''}>${options}</select>
+      <div class="row">${s === 'running' ? '<button id="stop" type="button">Stop</button><span class="muted">Writing…</span>' : '<button class="primary" id="draft" type="button">Draft a reply</button>'}</div>
+      ${steps.length ? `<ul class="steps">${steps.map((x) => `<li class="${x.status}">${x.tool.replaceAll('_', ' ')}</li>`).join('')}</ul>` : ''}
+      ${s === 'limit' ? '<div class="banner">Your AI plan hit its limit. Try another account above, or wait for it to reset.</div>' : ''}
+      <p class="muted">Runs on your own Claude or Codex plan through Pontra. <a href="#" id="disconnect">Disconnect</a></p>`
+  } else if (s === 'offline') {
+    html = head('warn', 'Pontra is not running') + `<p class="note">${pontra.reason === 'paused' ? 'Pontra is paused. Resume it from the menu bar.' : 'Open Pontra on your computer and this reconnects by itself.'}</p>`
+  } else if (s === 'revoked' && pontra.reason === 'expired') {
+    html = head('warn', 'Trust ran out') + `<p class="note">You chose to trust Fabrikam Desk for a while. Approve once in Pontra to keep going. No new code.</p><div class="row"><button class="primary" id="reconnect" type="button">Reconnect</button></div>`
+  } else {
+    html = head('', 'AI drafts') + `<p class="note">Draft replies with your own Claude or Codex, through the Pontra app on your computer. Your browser may ask to let this site reach apps on your device.</p>
+      <div class="row"><button class="primary" id="connect" type="button">Connect Pontra</button></div>`
+  }
+  if (error) html += `<p class="muted" style="color:var(--bad)">${error}</p>`
+  ai.innerHTML = html
+}
+
+async function connect() {
+  error = ''
+  try {
+    pairing = await pontra.connect()
+    render()
+    await pairing.done
+  } catch (e) {
+    error = { pairing_rejected: 'Connection was declined in Pontra.', pairing_expired: 'The code expired. Try again.', insecure_origin: 'Pontra only connects to https websites (or localhost in Developer mode).' }[e.code] ?? ''
+  }
+  pairing = null
+  render()
+}
+
+async function draft() {
+  error = ''
+  steps = []
+  reply.value = ''
+  task = pontra.run({
+    prompt: 'Read the open ticket and write a short, warm reply apologising for the delay. Put it in the reply box with write_draft. If you can add store credit, offer $10 and apply it.',
+    tools,
+  })
+  render()
+  try {
+    for await (const event of task) {
+      if (event.type === 'step') {
+        const open = steps.findLast((x) => x.tool === event.tool && x.status === 'running')
+        if (open && event.status !== 'running') open.status = event.status
+        else if (!open) steps.push({ tool: event.tool, status: event.status })
+        render()
+      }
+    }
+    await task.result
+  } catch (e) {
+    error = e.code === 'stopped' ? '' : `Couldn't draft: ${e.code === 'limit' ? 'your plan hit its limit' : e.message}`
+  }
+  task = null
+  render()
+}
+
+ai.addEventListener('click', async (e) => {
+  const id = e.target.closest('button, a')?.id
+  if (id === 'connect') connect()
+  if (id === 'retry') { await pontra.detect(); render() }
+  if (id === 'cancel') pairing?.cancel()
+  if (id === 'draft') draft()
+  if (id === 'stop') task?.stop()
+  if (id === 'reconnect') pontra.reconnect().catch(() => {}).finally(render)
+  if (id === 'disconnect') { e.preventDefault(); await pontra.disconnect(); render() }
+})
+ai.addEventListener('change', async (e) => {
+  if (e.target.id !== 'model') return
+  const [account, model] = e.target.value.split('|')
+  models = await pontra.selectModel({ account, model })
+})
+pontra.on('state', async ({ state }) => {
+  if (state === 'connected' && !models.length) models = await pontra.models().catch(() => [])
+  render()
+})
+pontra.on('models', (list) => { models = list; render() })
+$('send').addEventListener('click', () => { $('sent').textContent = reply.value.trim() ? 'Sent (demo).' : '' })
+render()
+</script>
+</body>
+</html>
