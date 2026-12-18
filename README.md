@@ -1,4 +1,4 @@
-<p align="center"><img src="brand/pontra-gummy.svg" width="72" alt=""></p>
+<p align="center"><img src="brand/pontra-icon.svg" width="88" alt="Pontra"></p>
 
 <h1 align="center">Pontra</h1>
 
