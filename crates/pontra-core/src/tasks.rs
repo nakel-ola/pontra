@@ -221,6 +221,10 @@ impl Pontra {
             context: request.context,
             tools,
             ask_before: site.ask_before,
+            // A website without "Run tasks on its own" can only say that the
+            // person started a task: its page sets `startedBy`. So the person
+            // confirms in Pontra before the agent starts.
+            confirm: request.started_by == StartedBy::Person && !site.auto,
             started_by: request.started_by,
             started_at: now,
         };
@@ -258,6 +262,11 @@ impl Pontra {
     }
 
     async fn drive(&self, job: Job, account: Account, other: Option<Account>, model: String) {
+        if job.confirm
+            && let Err(failure) = self.confirm_start(&job).await
+        {
+            return self.finish(job, &account, Err(failure));
+        }
         let mut outcome = self.attempt(&job, &account, &model).await;
         let mut account = account;
         // The plan refused the model: hide it and use the next one the account offers.
@@ -287,6 +296,34 @@ impl Pontra {
             }
         }
         self.finish(job, &used, outcome);
+    }
+
+    /// Asks the person to allow a task that the website says they started.
+    async fn confirm_start(&self, job: &Job) -> Result<(), Failure> {
+        let stop = {
+            let running = self.0.running.lock().expect("lock");
+            running.get(&job.origin).ok_or(Failure::Stopped)?.stop.clone()
+        };
+        let id = random_id();
+        let answer = self.ask_step(ToolApproval {
+            id: id.clone(),
+            origin: job.origin.clone(),
+            display: job.display.clone(),
+            task: job.task.clone(),
+            tool: "start_a_task".into(),
+            description: "Allow it only if you just asked this website for it.".into(),
+            input: json!({ "prompt": job.prompt.chars().take(500).collect::<String>() }),
+        });
+        let allowed = tokio::select! {
+            answer = tokio::time::timeout(STEP_APPROVAL_TIMEOUT, answer) => answer.ok().and_then(Result::ok).unwrap_or(false),
+            _ = stop.notified() => {
+                self.answer_step(&id, false);
+                return Err(Failure::Stopped);
+            }
+        };
+        // Clears the prompt when it timed out.
+        self.answer_step(&id, false);
+        if allowed { Ok(()) } else { Err(Failure::NotConfirmed) }
     }
 
     async fn attempt(&self, job: &Job, account: &Account, model: &str) -> Result<Done, Failure> {
@@ -464,6 +501,7 @@ impl Pontra {
                 outcome: match &outcome {
                     Ok(_) => "done".into(),
                     Err(Failure::Stopped) => "stopped".into(),
+                    Err(Failure::NotConfirmed) => "declined".into(),
                     Err(Failure::Limit { .. }) => "limit".into(),
                     Err(_) => "failed".into(),
                 },
@@ -490,7 +528,8 @@ impl Pontra {
             Some(error) => {
                 self.send(job.conn, json!({ "t": "task.end", "task": job.task, "ok": false, "error": error }));
                 match error.code {
-                    "stopped" => {}
+                    // The person chose this in Pontra: no notice.
+                    "stopped" | "not_allowed" => {}
                     "limit" => {
                         self.send_to_origin(&job.origin, json!({ "t": "limit", "account": account.label, "resetsAt": error.extra.as_ref().and_then(|e| e.get("resetsAt")).cloned(), "ownAiAllowed": own_ai }));
                         self.notice("limit", &job.origin, &job.display, json!({ "account": account.label, "accountId": account.id, "resetsAt": error.extra.as_ref().and_then(|e| e.get("resetsAt")).cloned() }));
@@ -514,6 +553,8 @@ struct Job {
     context: Option<Value>,
     tools: Vec<SiteTool>,
     ask_before: bool,
+    /// Wait for the person to allow the task in Pontra before it starts.
+    confirm: bool,
     started_by: StartedBy,
     started_at: u64,
 }
@@ -586,6 +627,8 @@ impl Session {
 #[derive(Debug)]
 enum Failure {
     Stopped,
+    /// The person did not allow a task the website said they started.
+    NotConfirmed,
     ToolRefused(String),
     Limit { resets_at: u64 },
     /// The plan does not include the model (the id, when known).
@@ -598,6 +641,7 @@ impl Failure {
     fn to_wire(&self, account: &Account, own_ai: bool) -> WireError {
         match self {
             Failure::Stopped => WireError::new("stopped", "The task was stopped"),
+            Failure::NotConfirmed => WireError::new("not_allowed", "The person did not allow this task in Pontra"),
             Failure::ToolRefused(message) => WireError::new("tool_refused", message.clone()),
             Failure::Limit { resets_at } => WireError::new("limit", format!("{} hit its plan limit", account.label))
                 .with_extra(json!({ "resetsAt": resets_at, "account": account.label, "ownAiAllowed": own_ai })),

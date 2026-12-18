@@ -181,3 +181,45 @@ async fn hello_answers_any_page_with_cors() {
     let body: Value = response.json().await.unwrap();
     assert_eq!((body["app"].as_str(), body["refused"].as_str()), (Some("pontra"), Some("insecure_origin")));
 }
+
+/// A website without "Run tasks on its own" can say the person started a
+/// task, but the page sets that itself: the person confirms in Pontra.
+#[tokio::test]
+async fn a_task_the_website_says_the_person_started_waits_for_them() {
+    let (pontra, port) = start().await;
+    pontra.add_account(Tool::Claude, "Work", true);
+    let mut ws = open(port, "https://fabrikam.com").await;
+    send(&mut ws, hello(None)).await;
+    next(&mut ws, "welcome").await;
+    send(&mut ws, json!({ "t": "pair", "id": 1 })).await;
+    next(&mut ws, "reply").await;
+    let request = pontra.pair_requests().pop().unwrap();
+    pontra.approve_pair(&request.id, ApproveChoice { account_id: None, model: None, trust: Trust::Today, auto: false, budget_per_hour: None, allowed: None }).unwrap();
+    next(&mut ws, "paired").await;
+
+    send(&mut ws, json!({ "t": "run", "id": 2, "task": "a", "prompt": "Summarize the ticket", "startedBy": "person" })).await;
+    assert_eq!(next(&mut ws, "reply").await["result"]["task"], "a");
+    let approval = loop {
+        if let Some(a) = pontra.snapshot().approvals.pop() {
+            break a;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    };
+    assert_eq!((approval.task.as_str(), approval.tool.as_str()), ("a", "start_a_task"));
+    assert_eq!(approval.input["prompt"], "Summarize the ticket");
+
+    pontra.answer_step(&approval.id, false);
+    let end = next(&mut ws, "task.end").await;
+    assert_eq!((end["ok"].as_bool(), end["error"]["code"].as_str()), (Some(false), Some("not_allowed")));
+    assert!(pontra.snapshot().approvals.is_empty());
+
+    // Stopping while it waits clears the prompt too.
+    send(&mut ws, json!({ "t": "run", "id": 3, "task": "b", "prompt": "hi", "startedBy": "person" })).await;
+    next(&mut ws, "reply").await;
+    while pontra.snapshot().approvals.is_empty() {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    }
+    pontra.stop_task("https://fabrikam.com");
+    assert_eq!(next(&mut ws, "task.end").await["error"]["code"], "stopped");
+    assert!(pontra.snapshot().approvals.is_empty());
+}

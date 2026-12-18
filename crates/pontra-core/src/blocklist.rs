@@ -55,14 +55,15 @@ pub fn verify(list: &SignedList, key: &[u8; 32]) -> bool {
 }
 
 /// A website is blocked when its host is a listed domain or under one.
-/// Local websites never are.
+/// Local websites never are. Trailing dots are ignored on both sides:
+/// `adatum.com.` is the same host as `adatum.com`.
 pub fn is_blocked(data: &Data, origin: &str) -> bool {
     let Some((scheme, rest)) = origin.split_once("://") else { return false };
     if scheme != "https" {
         return false;
     }
-    let host = rest.rsplit_once(':').map_or(rest, |(h, _)| h);
-    data.blocklist.iter().any(|domain| host == domain || host.ends_with(&format!(".{domain}")))
+    let host = rest.rsplit_once(':').map_or(rest, |(h, _)| h).trim_end_matches('.');
+    data.blocklist.iter().map(|domain| domain.trim_end_matches('.')).filter(|domain| !domain.is_empty()).any(|domain| host == domain || host.ends_with(&format!(".{domain}")))
 }
 
 impl Pontra {
@@ -199,5 +200,20 @@ mod tests {
         assert!(is_blocked(&data, "https://app.adatum.com"));
         assert!(!is_blocked(&data, "https://notadatum.com"));
         assert!(!is_blocked(&data, "http://localhost:3000"));
+    }
+
+    #[test]
+    fn trailing_dots_do_not_escape_the_list() {
+        let mut data = Data::default();
+        data.blocklist = vec!["adatum.com".into()];
+        let origin = crate::origin::check("https://adatum.com.", false).unwrap().value;
+        assert!(is_blocked(&data, &origin));
+        assert!(is_blocked(&data, "https://app.adatum.com.:8443"));
+        assert!(!is_blocked(&data, "https://notadatum.com."));
+
+        data.blocklist = vec!["contoso.com.".into()];
+        assert!(is_blocked(&data, "https://contoso.com"));
+        data.blocklist = vec![".".into()];
+        assert!(!is_blocked(&data, "https://contoso.com"));
     }
 }
