@@ -991,6 +991,20 @@ impl Pontra {
         self.changed();
     }
 
+    /// Takes away the prompts that match, unanswered: they timed out, or
+    /// their task ended. What waits on them reads that as "not allowed".
+    pub(crate) fn forget_steps(&self, matches: impl Fn(&ToolApproval) -> bool) {
+        let before = {
+            let mut approvals = lock(&self.0.approvals);
+            let before = approvals.len();
+            approvals.retain(|_, (a, _)| !matches(a));
+            before != approvals.len()
+        };
+        if before {
+            self.changed();
+        }
+    }
+
     pub(crate) fn ask_step(&self, approval: ToolApproval) -> oneshot::Receiver<bool> {
         let (tx, rx) = oneshot::channel();
         let id = approval.id.clone();

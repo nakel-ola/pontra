@@ -316,7 +316,7 @@ impl Pontra {
             }
         };
         // Clears the prompt when it timed out.
-        self.answer_step(&id, false);
+        self.forget_steps(|a| a.id == id);
         if allowed { Ok(()) } else { Err(Failure::NotConfirmed) }
     }
 
@@ -468,6 +468,8 @@ impl Pontra {
         let now = now_ms();
         let duration = now.saturating_sub(job.started_at);
         let task = self.0.running.lock().expect("lock").remove(&job.origin);
+        // Any prompt the task left open has nothing left to answer.
+        self.forget_steps(|a| a.origin == job.origin && a.task == job.task);
         let tokens = match &outcome {
             Ok(done) => done.tokens,
             Err(_) => task.as_ref().map(|t| *t.tokens.lock().expect("lock")).unwrap_or(0),
@@ -778,6 +780,19 @@ struct PageRunner {
     counter: Arc<FailureCounter>,
 }
 
+/// A step's prompt in the menu bar. It goes away with this, however the step
+/// ends: answered, timed out, or dropped because the task stopped.
+struct StepPrompt {
+    pontra: Pontra,
+    id: String,
+}
+
+impl Drop for StepPrompt {
+    fn drop(&mut self) {
+        self.pontra.forget_steps(|a| a.id == self.id);
+    }
+}
+
 struct FailureCounter {
     counts: Mutex<HashMap<String, u32>>,
     failed: Arc<Mutex<Option<String>>>,
@@ -848,22 +863,26 @@ impl ToolRunner for PageRunner {
         self.pending.lock().expect("lock").insert(call_id.clone(), tx);
         let approval = (ask_before && !tool.read_only).then(|| {
             sink.set(index, "waiting");
-            self.pontra.ask_step(ToolApproval {
-                id: random_id(),
+            let id = random_id();
+            let prompt = StepPrompt { pontra: self.pontra.clone(), id: id.clone() };
+            let answer = self.pontra.ask_step(ToolApproval {
+                id,
                 origin: self.origin.clone(),
                 display: self.display.clone(),
                 task: self.task.clone(),
                 tool: tool.name.clone(),
                 description: tool.description.clone(),
                 input: input.clone(),
-            })
+            });
+            (prompt, answer)
         });
         if approval.is_none() {
             sink.set(index, "running");
         }
         Box::pin(async move {
-            if let Some(approval) = approval {
+            if let Some((prompt, approval)) = approval {
                 let allowed = tokio::time::timeout(STEP_APPROVAL_TIMEOUT, approval).await.ok().and_then(Result::ok).unwrap_or(false);
+                drop(prompt);
                 if !allowed {
                     sink.set(index, "failed");
                     return ToolReply { text: "The person did not allow this step. Do not try it again; tell them what you wanted to do.".into(), is_error: true };
@@ -937,6 +956,48 @@ mod tests {
 
     fn tool(ability: &str) -> SiteTool {
         SiteTool { name: "send_email".into(), description: String::new(), input_schema: json!({}), ability: ability.into(), read_only: false }
+    }
+
+    async fn site_asking_before(pontra: &Pontra, origin: &str) {
+        let site: crate::store::Site = serde_json::from_value(json!({
+            "origin": origin, "display": "fabrikam.com", "local": false, "appName": "Fabrikam",
+            "abilities": [], "reviewed": ["email"], "allowed": ["email"], "accountId": "", "model": "",
+            "tokenHash": "", "trust": "always", "connectedAt": 0, "askBefore": true,
+        }))
+        .unwrap();
+        pontra.store().data.sites.insert(origin.into(), site);
+    }
+
+    async fn first_prompt(pontra: &Pontra) -> ToolApproval {
+        loop {
+            if let Some(a) = pontra.snapshot().approvals.pop() {
+                return a;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_step_prompt_goes_away_when_it_times_out_or_its_task_ends() {
+        let dir = tempfile::tempdir().unwrap();
+        let pontra = Pontra::with_store(crate::store::Store::memory(), dir.path().to_path_buf(), "0.1.0").await.unwrap();
+        let origin = "https://fabrikam.com";
+        site_asking_before(&pontra, origin).await;
+        let runner = runner(&pontra, origin);
+
+        // Nobody answers: after the wait the step fails and the prompt is gone.
+        let step = tokio::spawn(runner.call(tool("email"), json!({})));
+        first_prompt(&pontra).await;
+        tokio::time::advance(STEP_APPROVAL_TIMEOUT + Duration::from_secs(1)).await;
+        assert!(step.await.unwrap().is_error);
+        assert!(pontra.snapshot().approvals.is_empty());
+
+        // The step is dropped while it waits, as when its task stops.
+        let step = tokio::spawn(runner.call(tool("email"), json!({})));
+        first_prompt(&pontra).await;
+        step.abort();
+        let _ = step.await;
+        assert!(pontra.snapshot().approvals.is_empty());
     }
 
     #[tokio::test]
