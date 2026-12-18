@@ -1,12 +1,12 @@
 {
   "version": "0.1.0",
-  "date": null,
-  "notes": null,
+  "date": "2026-12-18",
+  "notes": "https://github.com/nakel-ola/pontra/releases/tag/v0.1.0",
   "downloads": {
-    "mac": null,
-    "windows": null,
-    "appImage": null,
-    "deb": null,
-    "rpm": null
+    "mac": "https://github.com/nakel-ola/pontra/releases/download/v0.1.0/Pontra_0.1.0_universal.dmg",
+    "windows": "https://github.com/nakel-ola/pontra/releases/download/v0.1.0/Pontra_0.1.0_x64-setup.exe",
+    "appImage": "https://github.com/nakel-ola/pontra/releases/download/v0.1.0/Pontra_0.1.0_amd64.AppImage",
+    "deb": "https://github.com/nakel-ola/pontra/releases/download/v0.1.0/Pontra_0.1.0_amd64.deb",
+    "rpm": "https://github.com/nakel-ola/pontra/releases/download/v0.1.0/Pontra-0.1.0-1.x86_64.rpm"
   }
 }
