@@ -6,8 +6,10 @@
 //
 // Needs, on this Mac:
 //   - a "Developer ID Application" certificate in the keychain
-//   - the notary login saved once:  security add-generic-password -s pontra-notary -a "<apple id>" -w
-//     (the password is an app-specific password from account.apple.com)
+//   - an App Store Connect API key for notarizing, described in
+//     ~/Documents/Development/pontra-keys/notary.json (or PONTRA_NOTARY):
+//       { "keyPath": "~/.private_keys/AuthKey_XXXX.p8", "keyId": "XXXX", "issuer": "<issuer id>" }
+//     Make one at appstoreconnect.apple.com › Users and Access › Integrations (Developer role).
 //   - the update key at ~/Documents/Development/pontra-keys/updater.key (or PONTRA_UPDATER_KEY)
 // Nothing secret is printed.
 
@@ -25,13 +27,11 @@ const run = (cmd, args, opts = {}) => execFileSync(cmd, args, { encoding: 'utf8'
 
 const identity = run('security', ['find-identity', '-v', '-p', 'codesigning']).match(/"(Developer ID Application: [^"]+\(([A-Z0-9]{10})\))"/)
 if (!identity) throw new Error('No "Developer ID Application" certificate in the keychain.')
-let account, password
-try {
-  account = run('security', ['find-generic-password', '-s', 'pontra-notary']).match(/"acct"<blob>="([^"]+)"/)[1]
-  password = run('security', ['find-generic-password', '-s', 'pontra-notary', '-w']).trim()
-} catch {
-  throw new Error('No notary login saved. Run: security add-generic-password -s pontra-notary -a "<apple id>" -w')
-}
+const notaryPath = process.env.PONTRA_NOTARY ?? join(homedir(), 'Documents/Development/pontra-keys/notary.json')
+if (!existsSync(notaryPath)) throw new Error(`No notary key described at ${notaryPath}.`)
+const notary = JSON.parse(readFileSync(notaryPath, 'utf8'))
+const notaryKey = notary.keyPath.replace(/^~(?=\/)/, homedir())
+if (!existsSync(notaryKey)) throw new Error(`The notary key file ${notaryKey} is missing.`)
 const updaterKey = process.env.PONTRA_UPDATER_KEY ?? join(homedir(), 'Documents/Development/pontra-keys/updater.key')
 
 run(process.execPath, [join(root, 'scripts/build-adapter.mjs'), 'universal-apple-darwin'], { stdio: 'inherit' })
@@ -43,9 +43,9 @@ run('pnpm', ['exec', 'tauri', 'build', '--target', 'universal-apple-darwin', '--
     ...process.env,
     CI: 'true', // skips the Finder window styling of the DMG, which needs extra permissions
     APPLE_SIGNING_IDENTITY: identity[1],
-    APPLE_ID: account,
-    APPLE_PASSWORD: password,
-    APPLE_TEAM_ID: identity[2],
+    APPLE_API_KEY: notary.keyId,
+    APPLE_API_ISSUER: notary.issuer,
+    APPLE_API_KEY_PATH: notaryKey,
     TAURI_SIGNING_PRIVATE_KEY: readFileSync(updaterKey, 'utf8'),
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
   },
