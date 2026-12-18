@@ -1,6 +1,6 @@
 // Settings: Websites, AI tools, General.
 import {
-  invoke, listen, onSnapshot, current, refresh, esc, tokens, ago, day, clock, icon, toolIcon, toolName, siteAvatar, accountAvatar,
+  invoke, listen, onSnapshot, current, refresh, esc, tokens, ago, day, clock, icon, toolIcon, toolName, siteAvatar, accountAvatar, accountLogo,
   accountName, TRUST, BUDGETS, platform, computerWord,
 } from './common.js'
 
@@ -82,7 +82,7 @@ function siteDetail(x, s) {
     <div class="label">How it runs</div>
     <div class="group">
       <div class="row"><div class="t">AI</div>
-        <select class="select" data-site="account" aria-label="Account">${accounts.map((a) => `<option value="${esc(a.id)}" ${a.id === x.accountId ? 'selected' : ''}>${esc(accountName(a))}</option>`).join('')}</select>
+        <select class="select" data-site="account" aria-label="Account">${accounts.map((a) => `<option value="${esc(a.id)}" data-icon="${esc(accountLogo(a))}" ${a.id === x.accountId ? 'selected' : ''}>${esc(accountName(a))}</option>`).join('')}</select>
         <select class="select" data-site="model" aria-label="Model">${models.map((m) => `<option value="${esc(m.id)}" ${m.id === x.model ? 'selected' : ''}>${esc(m.label || m.id)}</option>`).join('')}${models.some((m) => m.id === x.model) ? '' : `<option selected>${esc(x.model)}</option>`}</select></div>
       <div class="row"><div class="t"><div>Trust it</div>${trustLabel ? `<div class="small">${esc(trustLabel)}</div>` : ''}</div>
         <select class="select" data-site="trust" aria-label="Trust">${TRUST.map(([v, l]) => `<option value="${v}" ${v === x.trust ? 'selected' : ''}>${l === 'Today' ? 'Until tonight' : l}</option>`).join('')}</select></div>

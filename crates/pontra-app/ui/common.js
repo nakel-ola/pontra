@@ -1,6 +1,8 @@
 // Shared by every Pontra window: the app bridge, theme, formatting, icons,
 // and the approve form (popover and onboarding both show it).
 
+import './dropdown.js'
+
 const tauri = window.__TAURI__
 export const invoke = (cmd, args) => tauri.core.invoke(cmd, args)
 export const listen = (event, fn) => tauri.event.listen(event, (e) => fn(e.payload))
@@ -208,7 +210,7 @@ export function pairSentence(pair) {
 
 function accountPick(c, accounts) {
   const a = accounts.find((x) => x.id === c.accountId)
-  const select = `<select data-pair="account" aria-label="Account for this website">${accounts.map((x) => `<option value="${esc(x.id)}" ${x.id === c.accountId ? 'selected' : ''}>${esc(accountName(x))}</option>`).join('')}</select>`
+  const select = `<select data-pair="account" aria-label="Account for this website">${accounts.map((x) => `<option value="${esc(x.id)}" data-icon="${esc(accountLogo(x))}" data-note="${esc(x.email ?? '')}" ${x.id === c.accountId ? 'selected' : ''}>${esc(accountName(x))}</option>`).join('')}</select>`
   return pick(`${a ? accountLogo(a) : ''}<span>${esc(a ? accountName(a) : 'No account yet')}</span>`, select)
 }
 function budgetPick(c) {

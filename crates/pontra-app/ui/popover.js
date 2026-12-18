@@ -317,6 +317,8 @@ function fit() {
     const menuEl = root.querySelector('.menu')
     let h = pop.getBoundingClientRect().height + 40
     if (menuEl) h = Math.max(h, menuEl.getBoundingClientRect().bottom + 12)
+    const dd = document.querySelector('.dd:not(.out)')
+    if (dd) h = Math.max(h, dd.getBoundingClientRect().bottom + 12)
     invoke('resize_popover', { height: Math.ceil(h) })
   })
 }
@@ -402,6 +404,7 @@ document.addEventListener('keydown', (e) => {
     if (menu) { menu = null; render() } else if (confirm || diag || help) { confirm = null; diag = null; help = false; render() } else invoke('close_window')
   }
 })
+document.addEventListener('dropdown', () => fit())
 listen('shown', () => { menu = null; help = false; confirm = null; diag = null; copied = false; refresh() })
 listen('section', (target) => { if (target === 'help') { help = true; render() } })
 onSnapshot(render)
