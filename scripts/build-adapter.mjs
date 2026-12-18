@@ -12,15 +12,19 @@
 // already installed.
 
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import { createHash } from 'node:crypto'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-// Keep in step with CLAUDE_AGENT_ACP_VERSION in crates/pontra-core/src/agent_command.rs.
-const VERSION = '0.118.1'
-
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+
+// The adapter and everything it pulls in are pinned, with checksums, by
+// scripts/adapter/package-lock.json. Its version must match
+// CLAUDE_AGENT_ACP_VERSION in crates/pontra-core/src/agent_command.rs.
+const pinned = join(root, 'scripts/adapter')
+const VERSION = JSON.parse(readFileSync(join(pinned, 'package.json'), 'utf8')).dependencies['@agentclientprotocol/claude-agent-acp']
 const host = execFileSync('rustc', ['-vV'], { encoding: 'utf8' }).match(/host: (\S+)/)[1]
 const target = process.argv[2] ?? host
 
@@ -50,19 +54,23 @@ if (!bunTarget) throw new Error(`No adapter build for ${target}`)
 
 const out = join(outDir, `claude-agent-acp-${target}${target.includes('windows') ? '.exe' : ''}`)
 const stamp = `${out}.version`
-if (existsSync(out) && existsSync(stamp) && (await import('node:fs')).readFileSync(stamp, 'utf8') === `${VERSION} ${bunTarget}`) {
+// A new lockfile means a rebuild, even when the adapter's own version is the same.
+const lock = createHash('sha256').update(readFileSync(join(pinned, 'package-lock.json'))).digest('hex').slice(0, 12)
+const built = `${VERSION} ${bunTarget} ${lock}`
+if (existsSync(out) && existsSync(stamp) && readFileSync(stamp, 'utf8') === built) {
   console.log(`adapter ${VERSION} for ${target} is already built`)
   process.exit(0)
 }
 
 const work = mkdtempSync(join(tmpdir(), 'pontra-adapter-'))
 try {
-  writeFileSync(join(work, 'package.json'), JSON.stringify({ private: true }))
-  // --omit=optional leaves out the bundled copy of Claude Code (about 300 MB).
-  execFileSync('npm', ['install', '--omit=optional', '--no-audit', '--no-fund', '--ignore-scripts', `@agentclientprotocol/claude-agent-acp@${VERSION}`], { cwd: work, stdio: 'inherit', shell: process.platform === 'win32' })
+  for (const file of ['package.json', 'package-lock.json']) copyFileSync(join(pinned, file), join(work, file))
+  // npm ci installs exactly what the lockfile names and checks each package's
+  // checksum. --omit=optional leaves out the bundled copy of Claude Code (about 300 MB).
+  execFileSync('npm', ['ci', '--omit=optional', '--no-audit', '--no-fund', '--ignore-scripts'], { cwd: work, stdio: 'inherit', shell: process.platform === 'win32' })
   mkdirSync(outDir, { recursive: true })
   execFileSync('bun', ['build', 'node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js', '--compile', '--minify', `--target=${bunTarget}`, '--outfile', out], { cwd: work, stdio: 'inherit' })
-  writeFileSync(stamp, `${VERSION} ${bunTarget}`)
+  writeFileSync(stamp, built)
   console.log(`built ${out} (${(statSync(out).size / 1e6).toFixed(1)} MB)`)
 } finally {
   rmSync(work, { recursive: true, force: true })

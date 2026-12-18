@@ -1,0 +1,7 @@
+{
+  "private": true,
+  "description": "What scripts/build-adapter.mjs installs. Change the version here and in CLAUDE_AGENT_ACP_VERSION (crates/pontra-core/src/agent_command.rs), then run `npm install --package-lock-only` in this folder.",
+  "dependencies": {
+    "@agentclientprotocol/claude-agent-acp": "0.118.1"
+  }
+}
