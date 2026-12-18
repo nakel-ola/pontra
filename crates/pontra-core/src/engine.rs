@@ -32,9 +32,13 @@ pub enum UiEvent {
     /// Something changed: read [`Pontra::snapshot`] again.
     Changed,
     /// A website wants to connect (or reconnect, or asks for more).
-    PairRequested { id: String },
+    PairRequested {
+        id: String,
+    },
     /// "Ask me before it does anything" is on and a step is waiting.
-    ToolApproval { id: String },
+    ToolApproval {
+        id: String,
+    },
     Notice(Notice),
 }
 
@@ -250,10 +254,7 @@ impl Pontra {
 
     pub(crate) fn add_conn(&self, origin: Origin, tx: mpsc::UnboundedSender<String>) -> u64 {
         let id = self.0.next_conn.fetch_add(1, Ordering::Relaxed);
-        lock(&self.0.conns).insert(
-            id,
-            Conn { origin, tx, site: None, app: None, abilities: vec![], wants_auto: false, token_hash: None, pair: None },
-        );
+        lock(&self.0.conns).insert(id, Conn { origin, tx, site: None, app: None, abilities: vec![], wants_auto: false, token_hash: None, pair: None });
         id
     }
 
@@ -316,14 +317,10 @@ impl Pontra {
         if crate::blocklist::is_blocked(&store.data, &origin) {
             return StateInfo::because(ConnState::Revoked, "blocked");
         }
-        if let Some(pair) = pair.and_then(|id| lock(&self.0.pairs).get(&id).cloned()) {
-            if pair.kind == PairKind::New || pair.kind == PairKind::Reconnect {
-                return StateInfo::new(if pair.viewing || pair.kind == PairKind::Reconnect {
-                    ConnState::AwaitingApproval
-                } else {
-                    ConnState::Pairing
-                });
-            }
+        if let Some(pair) = pair.and_then(|id| lock(&self.0.pairs).get(&id).cloned())
+            && (pair.kind == PairKind::New || pair.kind == PairKind::Reconnect)
+        {
+            return StateInfo::new(if pair.viewing || pair.kind == PairKind::Reconnect { ConnState::AwaitingApproval } else { ConnState::Pairing });
         }
         match site.and_then(|key| store.data.sites.get(&key)) {
             Some(site) if site.trust_ended(now) => StateInfo::because(ConnState::Revoked, "expired"),
@@ -331,10 +328,7 @@ impl Pontra {
                 if lock(&self.0.running).contains_key(&site.origin) {
                     return StateInfo::new(ConnState::Running);
                 }
-                let limited = store
-                    .data
-                    .account(&site.account_id)
-                    .is_some_and(|a| a.limited_until.is_some_and(|until| until > now));
+                let limited = store.data.account(&site.account_id).is_some_and(|a| a.limited_until.is_some_and(|until| until > now));
                 if limited && !crate::tasks::has_fallback(&store.data, &site.account_id, now) {
                     return StateInfo::new(ConnState::Limit);
                 }
@@ -354,11 +348,7 @@ impl Pontra {
 
     /// Re-sends the state to every connection of a website (or all, for `None`).
     pub(crate) fn push_states(&self, origin: Option<&str>) {
-        let ids: Vec<u64> = lock(&self.0.conns)
-            .iter()
-            .filter(|(_, c)| origin.is_none_or(|o| c.origin.value == o))
-            .map(|(id, _)| *id)
-            .collect();
+        let ids: Vec<u64> = lock(&self.0.conns).iter().filter(|(_, c)| origin.is_none_or(|o| c.origin.value == o)).map(|(id, _)| *id).collect();
         for id in ids {
             self.push_state(id);
         }
@@ -462,13 +452,14 @@ impl Pontra {
         let origin = self.conn_origin(conn).ok_or_else(|| WireError::new("not_connected", "gone"))?;
         let expired = {
             let store = self.store();
-            hash.and_then(|h| store.data.site_by_token(&h).cloned())
-                .filter(|s| s.origin == origin.value && s.trust_ended(now_ms()))
+            hash.and_then(|h| store.data.site_by_token(&h).cloned()).filter(|s| s.origin == origin.value && s.trust_ended(now_ms()))
         };
         let Some(site) = expired else {
             return Err(WireError::new("not_connected", "Nothing to reconnect: connect from the start"));
         };
-        lock(&self.0.conns).get_mut(&conn).map(|c| c.site = Some(site.origin.clone()));
+        if let Some(c) = lock(&self.0.conns).get_mut(&conn) {
+            c.site = Some(site.origin.clone());
+        }
         self.request_pair(conn, PairKind::Reconnect, vec![])?;
         self.push_state(conn);
         Ok(json!({}))
@@ -510,7 +501,9 @@ impl Pontra {
             }
             pairs.insert(id.clone(), request);
         }
-        lock(&self.0.conns).get_mut(&conn).map(|c| c.pair = Some(id.clone()));
+        if let Some(c) = lock(&self.0.conns).get_mut(&conn) {
+            c.pair = Some(id.clone());
+        }
         self.emit(UiEvent::PairRequested { id: id.clone() });
         self.changed();
         Ok(id)
@@ -545,7 +538,9 @@ impl Pontra {
 
     pub fn reject_pair(&self, id: &str) {
         let Some(pair) = lock(&self.0.pairs).remove(id) else { return };
-        lock(&self.0.conns).get_mut(&pair.conn).map(|c| c.pair = None);
+        if let Some(c) = lock(&self.0.conns).get_mut(&pair.conn) {
+            c.pair = None;
+        }
         match pair.kind {
             PairKind::Update => {
                 // The website stays connected; it just doesn't get the new abilities.
@@ -566,7 +561,9 @@ impl Pontra {
 
     pub fn approve_pair(&self, id: &str, choice: ApproveChoice) -> anyhow::Result<()> {
         let pair = lock(&self.0.pairs).remove(id).ok_or_else(|| anyhow::anyhow!("This request has ended"))?;
-        lock(&self.0.conns).get_mut(&pair.conn).map(|c| c.pair = None);
+        if let Some(c) = lock(&self.0.conns).get_mut(&pair.conn) {
+            c.pair = None;
+        }
         let now = now_ms();
         let mut token = None;
         let (trust_until, allowed) = {
@@ -645,11 +642,11 @@ impl Pontra {
             let site = &store.data.sites[&pair.origin];
             (site.trust_until, site.allowed.clone())
         };
-        if pair.kind == PairKind::New {
-            lock(&self.0.conns).get_mut(&pair.conn).map(|c| {
-                c.site = Some(pair.origin.clone());
-                c.token_hash = token.as_deref().map(sha256_hex);
-            });
+        if pair.kind == PairKind::New
+            && let Some(c) = lock(&self.0.conns).get_mut(&pair.conn)
+        {
+            c.site = Some(pair.origin.clone());
+            c.token_hash = token.as_deref().map(sha256_hex);
         }
         if pair.kind == PairKind::Update {
             self.send_to_origin(&pair.origin, json!({ "t": "abilities", "allowed": allowed }));
@@ -779,12 +776,7 @@ impl Pontra {
         let origin = self.usable_conn_site(conn)?;
         let account_id = {
             let store = self.store();
-            let account = store
-                .data
-                .accounts
-                .iter()
-                .find(|a| a.label == account)
-                .ok_or_else(|| WireError::new("not_found", "No account with that name"))?;
+            let account = store.data.accounts.iter().find(|a| a.label == account).ok_or_else(|| WireError::new("not_found", "No account with that name"))?;
             if !models_of(account).iter().any(|m| model_matches(&m.id, model)) {
                 return Err(WireError::new("not_found", "That account has no such model"));
             }
@@ -804,18 +796,42 @@ impl Pontra {
             let s = &mut store.data.settings;
             let was_dev = s.dev_mode(now);
             let was_paused = s.paused;
-            if let Some(v) = patch.onboarded { s.onboarded = v; }
-            if let Some(v) = patch.theme { s.theme = v; }
-            if let Some(v) = patch.open_at_login { s.open_at_login = v; }
-            if let Some(v) = patch.paused { s.paused = v; }
-            if let Some(v) = patch.notify_done { s.notify_done = v; }
-            if let Some(v) = patch.auto_update { s.auto_update = v; }
-            if let Some(v) = patch.history_days { s.history_days = v.clamp(1, 90); }
-            if let Some(v) = patch.dev_mode { s.dev_mode_until = v.then_some(now + DEV_MODE_MS); }
-            if let Some(v) = patch.use_other_account { s.use_other_account = v; }
-            if let Some(v) = patch.own_ai_on_limit { s.own_ai_on_limit = v; }
-            if let Some(v) = patch.default_account { s.default_account = Some(v); }
-            if let Some(v) = patch.default_model { s.default_model = v; }
+            if let Some(v) = patch.onboarded {
+                s.onboarded = v;
+            }
+            if let Some(v) = patch.theme {
+                s.theme = v;
+            }
+            if let Some(v) = patch.open_at_login {
+                s.open_at_login = v;
+            }
+            if let Some(v) = patch.paused {
+                s.paused = v;
+            }
+            if let Some(v) = patch.notify_done {
+                s.notify_done = v;
+            }
+            if let Some(v) = patch.auto_update {
+                s.auto_update = v;
+            }
+            if let Some(v) = patch.history_days {
+                s.history_days = v.clamp(1, 90);
+            }
+            if let Some(v) = patch.dev_mode {
+                s.dev_mode_until = v.then_some(now + DEV_MODE_MS);
+            }
+            if let Some(v) = patch.use_other_account {
+                s.use_other_account = v;
+            }
+            if let Some(v) = patch.own_ai_on_limit {
+                s.own_ai_on_limit = v;
+            }
+            if let Some(v) = patch.default_account {
+                s.default_account = Some(v);
+            }
+            if let Some(v) = patch.default_model {
+                s.default_model = v;
+            }
             let dev_off = was_dev && !s.dev_mode(now);
             let pause_changed = was_paused != s.paused;
             store.data.prune(now);
@@ -1037,7 +1053,9 @@ impl Pontra {
             gone.iter().filter_map(|id| pairs.remove(id)).collect()
         };
         for pair in &expired {
-            lock(&self.0.conns).get_mut(&pair.conn).map(|c| c.pair = None);
+            if let Some(c) = lock(&self.0.conns).get_mut(&pair.conn) {
+                c.pair = None;
+            }
             if pair.kind != PairKind::Update {
                 self.send(pair.conn, json!({ "t": "pair.failed", "code": "pairing_expired" }));
             }
@@ -1196,7 +1214,7 @@ impl Pontra {
                 tokens_week: week.get(&site.origin).copied().unwrap_or_default(),
             })
             .collect();
-        sites.sort_by(|a, b| b.site.last_used.max(b.site.connected_at).cmp(&a.site.last_used.max(a.site.connected_at)));
+        sites.sort_by_key(|x| std::cmp::Reverse(x.site.last_used.max(x.site.connected_at)));
         Snapshot {
             version: self.0.version.clone(),
             settings: data.settings.clone(),

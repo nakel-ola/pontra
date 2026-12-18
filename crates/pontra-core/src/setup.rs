@@ -76,11 +76,9 @@ impl Pontra {
         let command = AgentCommand::for_account(account, &self.0.data_dir)?;
         let registration = self.0.mcp.register(vec![], Arc::new(NoTools));
         let access = McpAccess { url: registration.url.clone(), token: registration.token.clone() };
-        let session = AgentSession::start(
-            &command,
-            SessionOptions { tool: account.tool, system_prompt: "List models.", mcp: &access, tools: &[], model: "default" },
-        )
-        .await?;
+        let session =
+            AgentSession::start(&command, SessionOptions { tool: account.tool, system_prompt: "List models.", mcp: &access, tools: &[], model: "default" })
+                .await?;
         if !session.models.is_empty() {
             self.set_account_info(&account.id, None, account.email.clone(), account.plan.clone(), Some(session.models.clone()));
             self.refresh_all_models();
@@ -98,10 +96,8 @@ impl Pontra {
         if !status.success() {
             anyhow::bail!("Sign-in did not finish");
         }
-        let sign_in = accounts::status(account.tool, account.home.as_deref())
-            .await
-            .filter(|s| s.signed_in)
-            .ok_or_else(|| anyhow::anyhow!("Sign-in did not finish"))?;
+        let sign_in =
+            accounts::status(account.tool, account.home.as_deref()).await.filter(|s| s.signed_in).ok_or_else(|| anyhow::anyhow!("Sign-in did not finish"))?;
         self.set_account_info(&account.id, Some(true), sign_in.email.clone(), sign_in.plan.clone(), None);
         self.changed();
         Ok(sign_in)
@@ -114,10 +110,7 @@ impl Pontra {
         let stdout = child.stdout.take();
         let stderr = child.stderr.take();
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<String>();
-        for pipe in [stdout.map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), stderr.map(|s| Box::new(s) as _)]
-            .into_iter()
-            .flatten()
-        {
+        for pipe in [stdout.map(|s| Box::new(s) as Box<dyn tokio::io::AsyncRead + Unpin + Send>), stderr.map(|s| Box::new(s) as _)].into_iter().flatten() {
             let tx = tx.clone();
             tokio::spawn(async move {
                 let mut lines = BufReader::new(pipe).lines();

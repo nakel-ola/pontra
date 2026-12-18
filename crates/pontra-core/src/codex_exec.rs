@@ -220,10 +220,13 @@ fn error_text(value: &Value) -> String {
     let message = value.get("message").and_then(Value::as_str).unwrap_or("Codex failed");
     // Codex wraps the API's JSON error in the message; keep the useful part.
     match serde_json::from_str::<Value>(message) {
-        Ok(inner) => inner.pointer("/error/message").and_then(Value::as_str).map_or_else(|| message.to_owned(), |m| {
-            let code = inner.pointer("/error/code").and_then(Value::as_str).unwrap_or_default();
-            format!("{m} ({code})")
-        }),
+        Ok(inner) => inner.pointer("/error/message").and_then(Value::as_str).map_or_else(
+            || message.to_owned(),
+            |m| {
+                let code = inner.pointer("/error/code").and_then(Value::as_str).unwrap_or_default();
+                format!("{m} ({code})")
+            },
+        ),
         Err(_) => message.to_owned(),
     }
 }
@@ -271,7 +274,9 @@ mod tests {
         assert!(matches!(text, Event::Text(t) if t == "Hi"));
         let done = read_event(&json!({"type":"turn.completed","usage":{"input_tokens":10,"output_tokens":5,"cached_input_tokens":4}}));
         assert!(matches!(done, Event::Done(u) if u.total_tokens == 15 && u.cached_read_tokens == 4));
-        let failed = read_event(&json!({"type":"turn.failed","error":{"message":"{\"error\":{\"message\":\"The 'x' model is not supported\",\"code\":\"model_not_found\"}}"}}));
+        let failed = read_event(
+            &json!({"type":"turn.failed","error":{"message":"{\"error\":{\"message\":\"The 'x' model is not supported\",\"code\":\"model_not_found\"}}"}}),
+        );
         assert!(matches!(failed, Event::Failed(m) if m.contains("model_not_found")));
     }
 

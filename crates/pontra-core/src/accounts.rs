@@ -89,10 +89,7 @@ mod tests {
     #[test]
     fn reads_claude_status() {
         let json = br#"{"loggedIn":true,"email":"a@contoso.com","subscriptionType":"max","orgId":"x"}"#;
-        assert_eq!(
-            parse_claude(json),
-            Some(SignIn { signed_in: true, email: Some("a@contoso.com".into()), plan: Some("max".into()) })
-        );
+        assert_eq!(parse_claude(json), Some(SignIn { signed_in: true, email: Some("a@contoso.com".into()), plan: Some("max".into()) }));
         assert!(!parse_claude(br#"{"loggedIn":false}"#).unwrap().signed_in);
     }
 

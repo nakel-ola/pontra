@@ -75,7 +75,10 @@ async fn pairs_with_a_code_and_reconnects_with_the_token() {
     assert_eq!(next(&mut ws, "state").await["state"], "awaiting-approval");
 
     pontra
-        .approve_pair(&request.id, ApproveChoice { account_id: None, model: Some("sonnet".into()), trust: Trust::Always, auto: false, budget_per_hour: None, allowed: None })
+        .approve_pair(
+            &request.id,
+            ApproveChoice { account_id: None, model: Some("sonnet".into()), trust: Trust::Always, auto: false, budget_per_hour: None, allowed: None },
+        )
         .unwrap();
     let paired = next(&mut ws, "paired").await;
     let token = paired["token"].as_str().unwrap().to_owned();
@@ -179,7 +182,9 @@ async fn tasks_need_a_connection_and_respect_limits() {
     send(&mut ws, json!({ "t": "pair", "id": 2 })).await;
     next(&mut ws, "reply").await;
     let request = pontra.pair_requests().pop().unwrap();
-    pontra.approve_pair(&request.id, ApproveChoice { account_id: None, model: None, trust: Trust::Today, auto: false, budget_per_hour: None, allowed: None }).unwrap();
+    pontra
+        .approve_pair(&request.id, ApproveChoice { account_id: None, model: None, trust: Trust::Today, auto: false, budget_per_hour: None, allowed: None })
+        .unwrap();
     next(&mut ws, "paired").await;
 
     // A website-started task needs "Run tasks on its own".
@@ -209,12 +214,7 @@ async fn tasks_need_a_connection_and_respect_limits() {
 #[tokio::test]
 async fn hello_answers_any_page_with_cors() {
     let (_pontra, port) = start().await;
-    let response = reqwest::Client::new()
-        .get(format!("http://127.0.0.1:{port}/v1/hello"))
-        .header("Origin", "http://fabrikam.com")
-        .send()
-        .await
-        .unwrap();
+    let response = reqwest::Client::new().get(format!("http://127.0.0.1:{port}/v1/hello")).header("Origin", "http://fabrikam.com").send().await.unwrap();
     assert_eq!(response.headers()["access-control-allow-origin"], "http://fabrikam.com");
     let body: Value = response.json().await.unwrap();
     assert_eq!((body["app"].as_str(), body["refused"].as_str()), (Some("pontra"), Some("insecure_origin")));
@@ -232,7 +232,9 @@ async fn a_task_the_website_says_the_person_started_waits_for_them() {
     send(&mut ws, json!({ "t": "pair", "id": 1 })).await;
     next(&mut ws, "reply").await;
     let request = pontra.pair_requests().pop().unwrap();
-    pontra.approve_pair(&request.id, ApproveChoice { account_id: None, model: None, trust: Trust::Today, auto: false, budget_per_hour: None, allowed: None }).unwrap();
+    pontra
+        .approve_pair(&request.id, ApproveChoice { account_id: None, model: None, trust: Trust::Today, auto: false, budget_per_hour: None, allowed: None })
+        .unwrap();
     next(&mut ws, "paired").await;
 
     send(&mut ws, json!({ "t": "run", "id": 2, "task": "a", "prompt": "Summarize the ticket", "startedBy": "person" })).await;

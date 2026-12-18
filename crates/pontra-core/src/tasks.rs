@@ -16,10 +16,10 @@ use tokio::sync::{Notify, oneshot};
 use crate::agent::{AgentEvent, AgentSession, McpAccess, SessionOptions};
 use crate::agent_command::{AgentCommand, codex_run_home};
 use crate::codex_exec::CodexSession;
-use crate::store::Tool;
 use crate::engine::{Pontra, ToolApproval, model_matches, models_of};
 use crate::mcp::{SiteTool, ToolReply, ToolRunner};
 use crate::protocol::{MAX_CONTEXT_BYTES, MAX_PROMPT_CHARS, MAX_TOOLS, WireError};
+use crate::store::Tool;
 use crate::store::{Account, Data, StartedBy, TaskRecord};
 use crate::util::{now_ms, random_id};
 
@@ -42,8 +42,11 @@ pub(crate) struct RunningTask {
     pub tokens: Arc<Mutex<u64>>,
     stop: Arc<Notify>,
     stopped: Arc<Mutex<bool>>,
-    pending: Arc<Mutex<HashMap<String, oneshot::Sender<(bool, Value, Option<String>)>>>>,
+    pending: Pending,
 }
+
+/// Tool calls waiting on the page: id → (ok, output, error).
+type Pending = Arc<Mutex<HashMap<String, oneshot::Sender<(bool, Value, Option<String>)>>>>;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -100,9 +103,7 @@ fn fallback<'a>(data: &'a Data, account_id: &str, now: u64) -> Option<&'a Accoun
         return None;
     }
     let tool = data.account(account_id)?.tool;
-    data.accounts
-        .iter()
-        .find(|a| a.id != account_id && a.tool == tool && !a.limited_until.is_some_and(|until| until > now))
+    data.accounts.iter().find(|a| a.id != account_id && a.tool == tool && !a.limited_until.is_some_and(|until| until > now))
 }
 
 pub(crate) struct RunRequest {
@@ -242,14 +243,7 @@ impl Pontra {
 
     pub(crate) fn tool_result(&self, conn: u64, task: &str, call: &str, ok: bool, output: Value, error: Option<String>) {
         let Some(origin) = self.conn_site(conn) else { return };
-        let waiter = self
-            .0
-            .running
-            .lock()
-            .expect("lock")
-            .get(&origin)
-            .filter(|t| t.id == task)
-            .and_then(|t| t.pending.lock().expect("lock").remove(call));
+        let waiter = self.0.running.lock().expect("lock").get(&origin).filter(|t| t.id == task).and_then(|t| t.pending.lock().expect("lock").remove(call));
         if let Some(waiter) = waiter {
             let _ = waiter.send((ok, output, error));
         }
@@ -345,10 +339,7 @@ impl Pontra {
         let mut session = match account.tool {
             Tool::Claude => {
                 let command = AgentCommand::for_account(account, &self.0.data_dir).map_err(|e| Failure::Unavailable(e.to_string()))?;
-                let start = AgentSession::start(
-                    &command,
-                    SessionOptions { tool: account.tool, system_prompt: &system, mcp: &access, tools: &names, model },
-                );
+                let start = AgentSession::start(&command, SessionOptions { tool: account.tool, system_prompt: &system, mcp: &access, tools: &names, model });
                 tokio::select! {
                     session = start => Session::Acp(session.map_err(|e| classify(&format!("{e:#}"), "")).map_err(|f| match f {
                         Failure::Other(m) => Failure::Unavailable(m),
@@ -390,14 +381,13 @@ impl Pontra {
             });
             tokio::pin!(turn);
             let mut cancelled = false;
-            let result = loop {
+            loop {
                 tokio::select! {
                     result = &mut turn => break result,
                     _ = stop.notified(), if !cancelled => { cancelled = true; canceller.cancel().await; }
                     _ = give_up.notified(), if !cancelled => { cancelled = true; canceller.cancel().await; }
                 }
-            };
-            result
+            }
         };
         let stderr = session.recent_stderr();
         drop(registration);
@@ -417,11 +407,7 @@ impl Pontra {
                 // model writes, so it could mark the account limited.
                 Ok(Done { text, tokens: used, model: current_model.unwrap_or_else(|| model.to_owned()) })
             }
-            Err(error) => Err(match {
-                let raw = format!("{} {}", error.message, error.data.map(|d| d.to_string()).unwrap_or_default());
-                tracing::warn!("task failed: {}", raw.chars().take(600).collect::<String>());
-                classify(&raw, &stderr)
-            } {
+            Err(error) => Err(match classify_error(error, &stderr) {
                 Failure::ModelUnavailable(_) => Failure::ModelUnavailable(current_model.unwrap_or_else(|| model.to_owned())),
                 other => other,
             }),
@@ -512,10 +498,18 @@ impl Pontra {
         }
         match &error {
             None => {
-                self.send(job.conn, json!({ "t": "task.end", "task": job.task, "ok": true, "result": {
-                    "text": text, "tokens": tokens, "durationMs": duration, "model": model, "account": account.label,
-                }}));
-                self.notice("done", &job.origin, &job.display, json!({ "text": text.chars().take(300).collect::<String>(), "tokens": tokens, "durationMs": duration, "startedBy": job.started_by }));
+                self.send(
+                    job.conn,
+                    json!({ "t": "task.end", "task": job.task, "ok": true, "result": {
+                        "text": text, "tokens": tokens, "durationMs": duration, "model": model, "account": account.label,
+                    }}),
+                );
+                self.notice(
+                    "done",
+                    &job.origin,
+                    &job.display,
+                    json!({ "text": text.chars().take(300).collect::<String>(), "tokens": tokens, "durationMs": duration, "startedBy": job.started_by }),
+                );
             }
             Some(error) => {
                 self.send(job.conn, json!({ "t": "task.end", "task": job.task, "ok": false, "error": error }));
@@ -526,7 +520,12 @@ impl Pontra {
                         self.send_to_origin(&job.origin, json!({ "t": "limit", "account": account.label, "resetsAt": error.extra.as_ref().and_then(|e| e.get("resetsAt")).cloned(), "ownAiAllowed": own_ai }));
                         self.notice("limit", &job.origin, &job.display, json!({ "account": account.label, "accountId": account.id, "resetsAt": error.extra.as_ref().and_then(|e| e.get("resetsAt")).cloned() }));
                     }
-                    _ => self.notice("failed", &job.origin, &job.display, json!({ "code": error.code, "message": error.message, "tokens": tokens, "durationMs": duration })),
+                    _ => self.notice(
+                        "failed",
+                        &job.origin,
+                        &job.display,
+                        json!({ "code": error.code, "message": error.message, "tokens": tokens, "durationMs": duration }),
+                    ),
                 }
             }
         }
@@ -621,7 +620,9 @@ enum Failure {
     /// The person did not allow a task the website said they started.
     NotConfirmed,
     ToolRefused(String),
-    Limit { resets_at: u64 },
+    Limit {
+        resets_at: u64,
+    },
     /// The plan does not include the model (the id, when known).
     ModelUnavailable(String),
     Unavailable(String),
@@ -648,13 +649,23 @@ fn limit_error(account: &Account, own_ai: bool) -> WireError {
 }
 
 /// Sorts an agent failure into the error codes websites handle.
+/// Logs an agent error and sorts it into the failure the website sees.
+fn classify_error(error: crate::acp::RpcError, stderr: &str) -> Failure {
+    let raw = format!("{} {}", error.message, error.data.map(|d| d.to_string()).unwrap_or_default());
+    tracing::warn!("task failed: {}", raw.chars().take(600).collect::<String>());
+    classify(&raw, stderr)
+}
+
 fn classify(message: &str, extra: &str) -> Failure {
     let all = format!("{message}\n{extra}");
     let lower = all.to_ascii_lowercase();
-    if lower.contains("model_not_found") || (lower.contains("model") && (lower.contains("not supported") || lower.contains("does not exist") || lower.contains("not available"))) {
+    if lower.contains("model_not_found")
+        || (lower.contains("model") && (lower.contains("not supported") || lower.contains("does not exist") || lower.contains("not available")))
+    {
         return Failure::ModelUnavailable(String::new());
     }
-    if lower.contains("limit") && (lower.contains("reset") || lower.contains("usage limit") || lower.contains("rate limit") || lower.contains("hit your limit")) {
+    if lower.contains("limit") && (lower.contains("reset") || lower.contains("usage limit") || lower.contains("rate limit") || lower.contains("hit your limit"))
+    {
         return Failure::Limit { resets_at: parse_reset(&all, now_ms()) };
     }
     if lower.contains("not installed")
@@ -748,11 +759,7 @@ fn clock_time(word: &str, now: u64) -> Option<u64> {
 
 fn model_for(account: &Account, wanted: &str) -> String {
     let models = models_of(account);
-    models
-        .iter()
-        .find(|m| model_matches(&m.id, wanted))
-        .map(|m| m.id.clone())
-        .unwrap_or_else(|| wanted.to_owned())
+    models.iter().find(|m| model_matches(&m.id, wanted)).map(|m| m.id.clone()).unwrap_or_else(|| wanted.to_owned())
 }
 
 fn system_prompt(display: &str, app_name: &str) -> String {
@@ -775,7 +782,7 @@ struct PageRunner {
     origin: String,
     display: String,
     steps: Arc<Mutex<Vec<Step>>>,
-    pending: Arc<Mutex<HashMap<String, oneshot::Sender<(bool, Value, Option<String>)>>>>,
+    pending: Pending,
     /// Failed tries per tool, shared by every call in the task.
     counter: Arc<FailureCounter>,
 }
@@ -855,7 +862,8 @@ impl ToolRunner for PageRunner {
         };
         if !allowed {
             sink.set(index, "failed");
-            let reply = counter.refuse(&tool.name, "The person turned this ability off in Pontra. Do not try it again; tell them what you wanted to do.".into());
+            let reply =
+                counter.refuse(&tool.name, "The person turned this ability off in Pontra. Do not try it again; tell them what you wanted to do.".into());
             return Box::pin(async move { reply });
         }
         let call_id = random_id();
@@ -885,7 +893,10 @@ impl ToolRunner for PageRunner {
                 drop(prompt);
                 if !allowed {
                     sink.set(index, "failed");
-                    return ToolReply { text: "The person did not allow this step. Do not try it again; tell them what you wanted to do.".into(), is_error: true };
+                    return ToolReply {
+                        text: "The person did not allow this step. Do not try it again; tell them what you wanted to do.".into(),
+                        is_error: true,
+                    };
                 }
                 sink.set(index, "running");
             }

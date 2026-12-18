@@ -17,8 +17,8 @@ use crate::util::now_ms;
 
 /// The key the blocklist is signed with. The private half is kept outside the repo.
 pub const PUBLIC_KEY: [u8; 32] = [
-    0x8f, 0x9c, 0x85, 0xc2, 0xd4, 0x3c, 0x79, 0x0a, 0x9e, 0x30, 0x60, 0x31, 0x68, 0xf7, 0x92, 0xdc, 0x66, 0xe5, 0xb5, 0xaa, 0x6d, 0x3b, 0x27,
-    0xba, 0xea, 0xd2, 0x90, 0xfb, 0x84, 0xb6, 0x3d, 0x4c,
+    0x8f, 0x9c, 0x85, 0xc2, 0xd4, 0x3c, 0x79, 0x0a, 0x9e, 0x30, 0x60, 0x31, 0x68, 0xf7, 0x92, 0xdc, 0x66, 0xe5, 0xb5, 0xaa, 0x6d, 0x3b, 0x27, 0xba, 0xea, 0xd2,
+    0x90, 0xfb, 0x84, 0xb6, 0x3d, 0x4c,
 ];
 
 pub fn blocklist_url() -> String {
@@ -63,7 +63,11 @@ pub fn is_blocked(data: &Data, origin: &str) -> bool {
         return false;
     }
     let host = rest.rsplit_once(':').map_or(rest, |(h, _)| h).trim_end_matches('.');
-    data.blocklist.iter().map(|domain| domain.trim_end_matches('.')).filter(|domain| !domain.is_empty()).any(|domain| host == domain || host.ends_with(&format!(".{domain}")))
+    data.blocklist
+        .iter()
+        .map(|domain| domain.trim_end_matches('.'))
+        .filter(|domain| !domain.is_empty())
+        .any(|domain| host == domain || host.ends_with(&format!(".{domain}")))
 }
 
 impl Pontra {
@@ -138,12 +142,7 @@ impl Pontra {
             "lastTask": task,
             "pontraVersion": self.version(),
         });
-        let response = reqwest::Client::new()
-            .post(reports_url())
-            .timeout(std::time::Duration::from_secs(15))
-            .json(&body)
-            .send()
-            .await?;
+        let response = reqwest::Client::new().post(reports_url()).timeout(std::time::Duration::from_secs(15)).json(&body).send().await?;
         if !response.status().is_success() {
             anyhow::bail!("the report server answered {}", response.status());
         }
@@ -152,12 +151,7 @@ impl Pontra {
 }
 
 async fn fetch_list() -> anyhow::Result<SignedList> {
-    let response = reqwest::Client::new()
-        .get(blocklist_url())
-        .timeout(std::time::Duration::from_secs(20))
-        .send()
-        .await?
-        .error_for_status()?;
+    let response = reqwest::Client::new().get(blocklist_url()).timeout(std::time::Duration::from_secs(20)).send().await?.error_for_status()?;
     Ok(response.json().await?)
 }
 
@@ -194,8 +188,7 @@ mod tests {
 
     #[test]
     fn matches_domains_and_subdomains_only() {
-        let mut data = Data::default();
-        data.blocklist = vec!["adatum.com".into()];
+        let data = Data { blocklist: vec!["adatum.com".into()], ..Data::default() };
         assert!(is_blocked(&data, "https://adatum.com"));
         assert!(is_blocked(&data, "https://app.adatum.com"));
         assert!(!is_blocked(&data, "https://notadatum.com"));
@@ -204,8 +197,7 @@ mod tests {
 
     #[test]
     fn trailing_dots_do_not_escape_the_list() {
-        let mut data = Data::default();
-        data.blocklist = vec!["adatum.com".into()];
+        let mut data = Data { blocklist: vec!["adatum.com".into()], ..Data::default() };
         let origin = crate::origin::check("https://adatum.com.", false).unwrap().value;
         assert!(is_blocked(&data, &origin));
         assert!(is_blocked(&data, "https://app.adatum.com.:8443"));

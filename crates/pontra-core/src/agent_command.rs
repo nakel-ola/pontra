@@ -139,7 +139,8 @@ fn adapter(var: &str, package: &str, extra: Vec<OsString>, env: Vec<(OsString, O
 }
 
 fn npx() -> PathBuf {
-    which::which_in("npx", Some(crate::util_path::search_path()), std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| PathBuf::from(if cfg!(windows) { "npx.cmd" } else { "npx" }))
+    which::which_in("npx", Some(crate::util_path::search_path()), std::env::current_dir().unwrap_or_default())
+        .unwrap_or_else(|_| PathBuf::from(if cfg!(windows) { "npx.cmd" } else { "npx" }))
 }
 
 /// Where the tool's CLI is, if it is installed.
@@ -195,5 +196,6 @@ pub fn install_command(tool: Tool) -> tokio::process::Command {
 }
 
 fn npm() -> PathBuf {
-    which::which_in("npm", Some(crate::util_path::search_path()), std::env::current_dir().unwrap_or_default()).unwrap_or_else(|_| PathBuf::from(if cfg!(windows) { "npm.cmd" } else { "npm" }))
+    which::which_in("npm", Some(crate::util_path::search_path()), std::env::current_dir().unwrap_or_default())
+        .unwrap_or_else(|_| PathBuf::from(if cfg!(windows) { "npm.cmd" } else { "npm" }))
 }

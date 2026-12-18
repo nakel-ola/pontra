@@ -7,10 +7,7 @@ use rand::{Rng, RngCore};
 use sha2::{Digest, Sha256};
 
 pub fn now_ms() -> u64 {
-    std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|d| d.as_millis() as u64)
-        .unwrap_or_default()
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as u64).unwrap_or_default()
 }
 
 /// The next local midnight after `now`, for trust that lasts "Today".

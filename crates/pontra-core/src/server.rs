@@ -11,8 +11,8 @@
 use std::net::SocketAddr;
 
 use axum::Router;
-use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::extract::State;
+use axum::extract::ws::{Message, WebSocket, WebSocketUpgrade};
 use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
 use axum::response::{IntoResponse, Response};
 use axum::routing::get;
@@ -178,11 +178,14 @@ async fn connection(pontra: Pontra, origin: origin::Origin, socket: WebSocket) {
         match message {
             ClientMessage::Hello { protocol, package, token, app, abilities, run_on_its_own } => {
                 if protocol > PROTOCOL {
-                    pontra.send(conn, json!({
-                        "t": "error", "code": "incompatible",
-                        "message": format!("This website needs Pontra protocol {protocol}; this Pontra speaks {PROTOCOL}"),
-                        "updateUrl": UPDATE_URL,
-                    }));
+                    pontra.send(
+                        conn,
+                        json!({
+                            "t": "error", "code": "incompatible",
+                            "message": format!("This website needs Pontra protocol {protocol}; this Pontra speaks {PROTOCOL}"),
+                            "updateUrl": UPDATE_URL,
+                        }),
+                    );
                     continue;
                 }
                 tracing::debug!("hello from package {package}");

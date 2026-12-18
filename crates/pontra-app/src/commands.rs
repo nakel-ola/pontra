@@ -60,10 +60,8 @@ pub fn update_settings(app: AppHandle, state: State<'_, AppState>, patch: Settin
     }
     let finished_onboarding = patch.onboarded == Some(true);
     state.pontra.update_settings(patch);
-    if finished_onboarding {
-        if let Some(window) = app.get_webview_window(windows::ONBOARDING) {
-            let _ = window.close();
-        }
+    if finished_onboarding && let Some(window) = app.get_webview_window(windows::ONBOARDING) {
+        let _ = window.close();
     }
     Ok(())
 }
@@ -232,10 +230,7 @@ pub fn diagnostics(state: State<'_, AppState>) -> String {
 
 /// Hides anything that looks like an email address.
 fn redact(line: &str) -> String {
-    line.split(' ')
-        .map(|word| if word.contains('@') && word.contains('.') { "[email]" } else { word })
-        .collect::<Vec<_>>()
-        .join(" ")
+    line.split(' ').map(|word| if word.contains('@') && word.contains('.') { "[email]" } else { word }).collect::<Vec<_>>().join(" ")
 }
 
 #[tauri::command]

@@ -26,34 +26,19 @@ impl RpcError {
     pub const METHOD_NOT_FOUND: i64 = -32601;
 
     pub fn method_not_found(method: &str) -> Self {
-        Self {
-            code: Self::METHOD_NOT_FOUND,
-            message: format!("method not supported by Pontra: {method}"),
-            data: None,
-        }
+        Self { code: Self::METHOD_NOT_FOUND, message: format!("method not supported by Pontra: {method}"), data: None }
     }
 
     fn connection_closed() -> Self {
-        Self {
-            code: -32000,
-            message: "agent connection closed".into(),
-            data: None,
-        }
+        Self { code: -32000, message: "agent connection closed".into(), data: None }
     }
 }
 
 /// A message the agent sent that is not a response to one of ours.
 #[derive(Debug, Clone)]
 pub enum Incoming {
-    Notification {
-        method: String,
-        params: Value,
-    },
-    Request {
-        id: Value,
-        method: String,
-        params: Value,
-    },
+    Notification { method: String, params: Value },
+    Request { id: Value, method: String, params: Value },
 }
 
 type Pending = Arc<Mutex<HashMap<u64, oneshot::Sender<Result<Value, RpcError>>>>>;
@@ -73,11 +58,7 @@ impl Connection {
     ) -> (Arc<Self>, mpsc::UnboundedReceiver<Incoming>) {
         let pending: Pending = Arc::default();
         let (tx, rx) = mpsc::unbounded_channel();
-        let conn = Arc::new(Self {
-            writer: Mutex::new(Box::new(writer)),
-            pending: pending.clone(),
-            next_id: AtomicU64::new(1),
-        });
+        let conn = Arc::new(Self { writer: Mutex::new(Box::new(writer)), pending: pending.clone(), next_id: AtomicU64::new(1) });
         tokio::spawn(read_loop(reader, pending, tx));
         (conn, rx)
     }
@@ -91,13 +72,11 @@ impl Connection {
             self.pending.lock().await.remove(&id);
             return Err(RpcError::connection_closed());
         }
-        rx.await
-            .unwrap_or_else(|_| Err(RpcError::connection_closed()))
+        rx.await.unwrap_or_else(|_| Err(RpcError::connection_closed()))
     }
 
     pub async fn notify(&self, method: &str, params: Value) -> std::io::Result<()> {
-        self.send(&json!({ "jsonrpc": "2.0", "method": method, "params": params }))
-            .await
+        self.send(&json!({ "jsonrpc": "2.0", "method": method, "params": params })).await
     }
 
     pub async fn respond(&self, id: Value, result: Result<Value, RpcError>) -> std::io::Result<()> {
@@ -121,11 +100,7 @@ impl Connection {
     }
 }
 
-async fn read_loop(
-    reader: impl AsyncRead + Unpin,
-    pending: Pending,
-    tx: mpsc::UnboundedSender<Incoming>,
-) {
+async fn read_loop(reader: impl AsyncRead + Unpin, pending: Pending, tx: mpsc::UnboundedSender<Incoming>) {
     let mut lines = BufReader::new(reader).lines();
     while let Ok(Some(line)) = lines.next_line().await {
         let line = line.trim();
@@ -157,45 +132,27 @@ async fn read_loop(
 }
 
 enum Classified {
-    Response {
-        id: u64,
-        result: Result<Value, RpcError>,
-    },
+    Response { id: u64, result: Result<Value, RpcError> },
     Incoming(Incoming),
     Invalid(Value),
 }
 
 fn classify(mut message: Value) -> Classified {
-    let method = message
-        .get("method")
-        .and_then(Value::as_str)
-        .map(str::to_owned);
+    let method = message.get("method").and_then(Value::as_str).map(str::to_owned);
     let id = message.get_mut("id").map(Value::take);
-    let params = message
-        .get_mut("params")
-        .map(Value::take)
-        .unwrap_or(Value::Null);
+    let params = message.get_mut("params").map(Value::take).unwrap_or(Value::Null);
     match (method, id) {
-        (Some(method), Some(id)) if !id.is_null() => {
-            Classified::Incoming(Incoming::Request { id, method, params })
-        }
+        (Some(method), Some(id)) if !id.is_null() => Classified::Incoming(Incoming::Request { id, method, params }),
         (Some(method), _) => Classified::Incoming(Incoming::Notification { method, params }),
         (None, Some(Value::Number(n))) if n.as_u64().is_some() => {
             let id = n.as_u64().unwrap_or_default();
             let result = match message.get_mut("error").map(Value::take) {
                 Some(error) => Err(RpcError {
                     code: error.get("code").and_then(Value::as_i64).unwrap_or(-32603),
-                    message: error
-                        .get("message")
-                        .and_then(Value::as_str)
-                        .unwrap_or("unknown error")
-                        .to_owned(),
+                    message: error.get("message").and_then(Value::as_str).unwrap_or("unknown error").to_owned(),
                     data: error.get("data").cloned(),
                 }),
-                None => Ok(message
-                    .get_mut("result")
-                    .map(Value::take)
-                    .unwrap_or(Value::Null)),
+                None => Ok(message.get_mut("result").map(Value::take).unwrap_or(Value::Null)),
             };
             Classified::Response { id, result }
         }
@@ -216,8 +173,7 @@ mod tests {
 
         let agent = tokio::spawn(async move {
             let mut lines = BufReader::new(agent_read).lines();
-            let request: Value =
-                serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
+            let request: Value = serde_json::from_str(&lines.next_line().await.unwrap().unwrap()).unwrap();
             assert_eq!(request["method"], "initialize");
             let id = request["id"].clone();
             let out = format!(

@@ -132,4 +132,3 @@ pub fn open_settings(app: &AppHandle, section: Option<&str>) {
         Err(error) => tracing::error!("cannot open settings: {error}"),
     }
 }
-

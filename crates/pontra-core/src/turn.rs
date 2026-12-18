@@ -35,14 +35,8 @@ pub struct TurnOutcome {
 impl TurnOutcome {
     pub fn from_response(result: &Value) -> Self {
         Self {
-            stop_reason: result
-                .get("stopReason")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown")
-                .to_owned(),
-            usage: result
-                .get("usage")
-                .and_then(|usage| serde_json::from_value(usage.clone()).ok()),
+            stop_reason: result.get("stopReason").and_then(Value::as_str).unwrap_or("unknown").to_owned(),
+            usage: result.get("usage").and_then(|usage| serde_json::from_value(usage.clone()).ok()),
         }
     }
 }

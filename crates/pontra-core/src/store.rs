@@ -264,11 +264,7 @@ impl Data {
     }
 
     pub fn default_account(&self) -> Option<&Account> {
-        self.settings
-            .default_account
-            .as_deref()
-            .and_then(|id| self.account(id))
-            .or_else(|| self.accounts.first())
+        self.settings.default_account.as_deref().and_then(|id| self.account(id)).or_else(|| self.accounts.first())
     }
 
     pub fn site_by_token(&self, token_hash: &str) -> Option<&Site> {
@@ -297,11 +293,7 @@ impl Data {
     }
 
     fn auto_tokens_between(&self, origin: &str, from: u64, to: u64) -> u64 {
-        self.tasks
-            .iter()
-            .filter(|t| t.origin == origin && t.started_by == StartedBy::Site && t.started_at >= from && t.started_at < to)
-            .map(|t| t.tokens)
-            .sum()
+        self.tasks.iter().filter(|t| t.origin == origin && t.started_by == StartedBy::Site && t.started_at >= from && t.started_at < to).map(|t| t.tokens).sum()
     }
 
     /// Tokens per website since `since`.

@@ -207,14 +207,8 @@ mod tests {
     }
 
     async fn post(url: &str, token: &str, body: Value) -> (u16, Value) {
-        let response = reqwest::Client::new()
-            .post(url)
-            .bearer_auth(token)
-            .header("Accept", "application/json, text/event-stream")
-            .json(&body)
-            .send()
-            .await
-            .unwrap();
+        let response =
+            reqwest::Client::new().post(url).bearer_auth(token).header("Accept", "application/json, text/event-stream").json(&body).send().await.unwrap();
         let status = response.status().as_u16();
         (status, response.json().await.unwrap_or(Value::Null))
     }

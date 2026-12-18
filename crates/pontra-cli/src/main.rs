@@ -28,12 +28,8 @@ async fn run() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let dev_mode = args.iter().any(|a| a == "--dev-mode");
     let auto = args.iter().any(|a| a == "--auto-approve");
-    let data = args
-        .iter()
-        .position(|a| a == "--data")
-        .and_then(|i| args.get(i + 1))
-        .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("pontra-dev"));
+    let data =
+        args.iter().position(|a| a == "--data").and_then(|i| args.get(i + 1)).map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("pontra-dev"));
 
     let pontra = Pontra::open(data.clone(), env!("CARGO_PKG_VERSION")).await?;
     if dev_mode {
@@ -87,7 +83,8 @@ async fn run() -> anyhow::Result<()> {
                     matches!(stdin.next_line().await?.as_deref().map(str::trim), Some("y" | "Y" | "yes"))
                 };
                 if yes {
-                    let choice = ApproveChoice { account_id: None, model: None, trust: Trust::Always, auto: request.wants_auto, budget_per_hour: None, allowed: None };
+                    let choice =
+                        ApproveChoice { account_id: None, model: None, trust: Trust::Always, auto: request.wants_auto, budget_per_hour: None, allowed: None };
                     match pontra.approve_pair(&id, choice) {
                         Ok(()) => println!("Approved."),
                         Err(error) => println!("Couldn't approve: {error}"),

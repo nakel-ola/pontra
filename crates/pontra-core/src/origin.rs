@@ -65,11 +65,7 @@ pub fn check(header: &str, dev_mode: bool) -> Result<Origin, OriginError> {
     let value = format!("{scheme}://{host_port}");
 
     if host == "localhost" || host == "127.0.0.1" || host == "[::1]" {
-        return if dev_mode {
-            Ok(Origin { value, display: host_port, kind: OriginKind::Local })
-        } else {
-            Err(OriginError::Insecure(value))
-        };
+        return if dev_mode { Ok(Origin { value, display: host_port, kind: OriginKind::Local }) } else { Err(OriginError::Insecure(value)) };
     }
     if scheme != "https" || is_ip_literal(&host) || !host.contains('.') {
         return Err(OriginError::Insecure(value));

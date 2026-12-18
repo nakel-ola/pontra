@@ -24,13 +24,25 @@ pub enum UpdateStatus {
     Idle,
     Checking,
     /// This is the newest version.
-    Current { checked_at: i64 },
+    Current {
+        checked_at: i64,
+    },
     /// A newer version exists; the person chose to install updates themselves.
-    Available { version: String, notes: Option<String> },
-    Downloading { version: String, percent: Option<u8> },
+    Available {
+        version: String,
+        notes: Option<String>,
+    },
+    Downloading {
+        version: String,
+        percent: Option<u8>,
+    },
     /// Installed: starts when Pontra restarts.
-    Ready { version: String },
-    Failed { error: String },
+    Ready {
+        version: String,
+    },
+    Failed {
+        error: String,
+    },
 }
 
 #[derive(Default)]

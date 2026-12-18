@@ -22,7 +22,9 @@ pub enum AgentEvent {
     Text(String),
     Thought(String),
     /// Pontra refused a tool the agent asked for (see [`permissions`]).
-    ToolRefused { tool: Option<String> },
+    ToolRefused {
+        tool: Option<String>,
+    },
 }
 
 /// Where the website's tools are served for this session.
@@ -94,11 +96,7 @@ impl AgentSession {
 
         let cwd = workdir.path().to_str().context("temp folder path is not UTF-8")?;
         let session = conn.request("session/new", session_params(cwd, &options)).await?;
-        let session_id = session
-            .get("sessionId")
-            .and_then(Value::as_str)
-            .context("session/new returned no sessionId")?
-            .to_owned();
+        let session_id = session.get("sessionId").and_then(Value::as_str).context("session/new returned no sessionId")?.to_owned();
         let models = read_models(&session);
         let model_option = model_config_option(&session);
         let mut current_model = model_option
@@ -119,8 +117,7 @@ impl AgentSession {
             let set = match &model_option {
                 Some(option) => {
                     let config_id = option.get("id").and_then(Value::as_str).unwrap_or("model");
-                    conn.request("session/set_config_option", json!({ "sessionId": session_id, "configId": config_id, "value": wanted }))
-                        .await
+                    conn.request("session/set_config_option", json!({ "sessionId": session_id, "configId": config_id, "value": wanted })).await
                 }
                 None => conn.request("session/set_model", json!({ "sessionId": session_id, "modelId": wanted })).await,
             };
