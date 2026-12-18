@@ -1,7 +1,7 @@
 import release from './release.json'
 
 /**
- * The latest desktop app release. scripts/release-updates.mjs rewrites
+ * The latest desktop app release. scripts/finish-release.mjs rewrites
  * release.json; a download that's null shows as "Coming soon".
  */
 export type Release = {

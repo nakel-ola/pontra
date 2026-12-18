@@ -45,7 +45,9 @@
     "shortDescription": "Use your own AI on any website",
     "longDescription": "Pontra lets websites you approve run tasks on the Claude Code or Codex already on your computer.",
     "macOS": {
-      "minimumSystemVersion": "12.0"
+      "minimumSystemVersion": "12.0",
+      "entitlements": "Entitlements.plist",
+      "hardenedRuntime": true
     },
     "linux": {
       "deb": {

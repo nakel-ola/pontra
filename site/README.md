@@ -25,7 +25,7 @@ The website and the server in one Next.js app, deployed on Vercel.
 | `GET /v1/blocked`, `GET /v1/changes` | The public record: website, reason, status and history. Never who reported it. |
 | `POST /v1/appeals` → `/v1/appeals/[id]/verify` → `/v1/appeals/[id]/submit` | Appeals. The owner proves the website is theirs with a DNS TXT record or `/.well-known/pontra-verify.txt`. |
 | `/admin` | Where a person reviews reports and appeals. Nothing is blocked automatically. |
-| `/updates/<os>-<arch>.json` | Where the app looks for updates. `scripts/release-updates.mjs` writes these into `public/updates`. |
+| `/updates/<os>-<arch>.json` | Where the app looks for updates. `scripts/finish-release.mjs` writes these into `public/updates`. |
 
 ## Deploy on Vercel
 

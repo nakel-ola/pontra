@@ -1,0 +1,100 @@
+# Builds Pontra for Windows and Linux and uploads the installers to the
+# GitHub release for the tag. The Mac app is built, signed and notarized on a
+# Mac with `pnpm release:mac`; `pnpm release:finish` then writes the update
+# files and download links for pontra.dev.
+#
+# Push a tag (git tag v0.1.0 && git push origin v0.1.0) to release, or run it
+# by hand from the Actions tab to check the builds without releasing.
+
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Make sure a draft release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Pontra ${TAG#v}" --notes ""
+
+  build:
+    needs: draft
+    if: always() && (needs.draft.result == 'success' || needs.draft.result == 'skipped')
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bundles: nsis
+          - os: ubuntu-22.04
+            target: x86_64-unknown-linux-gnu
+            bundles: appimage,deb,rpm
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libssl-dev libxdo-dev build-essential rpm
+
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - uses: oven-sh/setup-bun@v2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - run: pnpm install --frozen-lockfile
+      - name: Bundled Claude adapter
+        run: node scripts/build-adapter.mjs ${{ matrix.target }}
+
+      - name: Build
+        working-directory: crates/pontra-app
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PONTRA_UPDATER_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: pnpm exec tauri build --bundles ${{ matrix.bundles }}
+
+      - name: Collect installers
+        run: |
+          mkdir out
+          b=target/release/bundle
+          if [ "$RUNNER_OS" = Windows ]; then
+            cp $b/nsis/*-setup.exe $b/nsis/*-setup.exe.sig out/
+          else
+            cp $b/appimage/*.AppImage $b/appimage/*.AppImage.sig $b/deb/*.deb $b/rpm/*.rpm out/
+          fi
+          ls -l out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: pontra-${{ matrix.target }}
+          path: out/*
+
+      - name: Upload to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.ref_name }}" out/* --clobber --repo "$GITHUB_REPOSITORY"
