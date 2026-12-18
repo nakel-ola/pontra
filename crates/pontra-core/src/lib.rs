@@ -8,6 +8,7 @@ pub mod acp;
 pub mod agent;
 pub mod agent_command;
 pub mod blocklist;
+pub mod codex_exec;
 pub mod engine;
 pub mod mcp;
 pub mod origin;

@@ -26,6 +26,7 @@ pub enum AgentEvent {
 }
 
 /// Where the website's tools are served for this session.
+#[derive(Debug, Clone)]
 pub struct McpAccess {
     pub url: String,
     pub token: String,

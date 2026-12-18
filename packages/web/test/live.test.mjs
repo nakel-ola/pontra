@@ -28,7 +28,7 @@ Object.defineProperty(globalThis.navigator, 'userActivation', { value: { isActiv
 function startPontra() {
   const data = mkdtempSync(join(tmpdir(), 'pontra-live-'))
   const bin = new URL('../../../target/debug/pontra-dev', import.meta.url).pathname
-  const child = spawn(bin, ['--dev-mode', '--auto-approve', '--data', data], { env: { ...process.env, PONTRA_PORT: String(PORT), RUST_LOG: 'warn' }, stdio: ['ignore', 'pipe', 'inherit'] })
+  const child = spawn(bin, ['--dev-mode', '--auto-approve', '--data', data], { env: { ...process.env, PONTRA_PORT: String(PORT), RUST_LOG: process.env.RUST_LOG ?? 'warn' }, stdio: ['ignore', 'pipe', 'inherit'] })
   return new Promise((resolve, reject) => {
     child.stdout.on('data', (chunk) => {
       process.stdout.write(`[pontra] ${chunk}`)
@@ -40,8 +40,9 @@ function startPontra() {
 
 test('detects, pairs, lists models and runs a task with a tool', { skip: !live, timeout: 180_000 }, async () => {
   const child = await startPontra()
+  let pontra
   try {
-    const pontra = createPontra({
+    pontra = createPontra({
       app: { name: 'Fabrikam Desk' },
       abilities: [
         { id: 'read_ticket', label: 'Read the ticket you have open' },
@@ -66,8 +67,12 @@ test('detects, pairs, lists models and runs a task with a tool', { skip: !live, 
 
     const models = await pontra.models()
     assert.ok(models.length > 0)
-    const haiku = models.find((m) => /haiku/i.test(m.model) || /haiku/i.test(m.label))
-    if (haiku) await pontra.selectModel({ account: haiku.account, model: haiku.model })
+    const wantTool = process.env.PONTRA_LIVE_TOOL ?? 'claude'
+    const pick = wantTool === 'codex'
+      ? models.find((m) => m.tool === 'codex')
+      : models.find((m) => m.tool === 'claude' && (/haiku/i.test(m.model) || /haiku/i.test(m.label)))
+    console.log('models', models.map((m) => `${m.tool}:${m.model}`).join(', '), '→', pick && `${pick.tool}:${pick.model}`)
+    if (pick) await pontra.selectModel({ account: pick.account, model: pick.model })
 
     let drafted = null
     let refusals = 0
@@ -129,6 +134,7 @@ test('detects, pairs, lists models and runs a task with a tool', { skip: !live, 
     assert.equal(pontra.state, 'not-connected')
     pontra.close()
   } finally {
+    pontra?.close()
     child.kill()
   }
 })

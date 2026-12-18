@@ -49,9 +49,12 @@ pub struct Account {
     pub email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<String>,
-    /// Models the tool reported, newest first.
+    /// Models the tool reported, newest first, minus [`Self::unavailable_models`].
     #[serde(default)]
     pub models: Vec<ModelInfo>,
+    /// Models the tool lists but this account's plan refused.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub unavailable_models: Vec<String>,
     /// When the account last hit its plan limit, and when that resets.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limited_until: Option<u64>,

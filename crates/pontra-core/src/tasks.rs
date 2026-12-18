@@ -14,7 +14,9 @@ use serde_json::{Value, json};
 use tokio::sync::{Notify, oneshot};
 
 use crate::agent::{AgentEvent, AgentSession, McpAccess, SessionOptions};
-use crate::agent_command::AgentCommand;
+use crate::agent_command::{AgentCommand, codex_run_home};
+use crate::codex_exec::CodexSession;
+use crate::store::Tool;
 use crate::engine::{Pontra, ToolApproval, model_matches, models_of};
 use crate::mcp::{SiteTool, ToolReply, ToolRunner};
 use crate::protocol::{MAX_CONTEXT_BYTES, MAX_PROMPT_CHARS, MAX_TOOLS, WireError};
@@ -257,6 +259,16 @@ impl Pontra {
 
     async fn drive(&self, job: Job, account: Account, other: Option<Account>, model: String) {
         let mut outcome = self.attempt(&job, &account, &model).await;
+        let mut account = account;
+        // The plan refused the model: hide it and use the next one the account offers.
+        for _ in 0..2 {
+            let Err(Failure::ModelUnavailable(refused)) = &outcome else { break };
+            let Some(updated) = self.mark_model_unavailable(&account.id, refused) else { break };
+            let Some(next) = updated.models.first().map(|m| m.id.clone()) else { break };
+            tracing::info!("{} cannot use {refused}; trying {next}", updated.label);
+            account = updated;
+            outcome = self.attempt(&job, &account, &next).await;
+        }
         let mut used = account;
         if let Err(Failure::Limit { resets_at }) = &outcome {
             self.mark_limited(&used.id, *resets_at);
@@ -278,7 +290,6 @@ impl Pontra {
     }
 
     async fn attempt(&self, job: &Job, account: &Account, model: &str) -> Result<Done, Failure> {
-        let command = AgentCommand::for_account(account).map_err(|e| Failure::Unavailable(e.to_string()))?;
         let (steps, tokens, stop, stopped, pending) = {
             let running = self.0.running.lock().expect("lock");
             let t = running.get(&job.origin).ok_or(Failure::Stopped)?;
@@ -301,19 +312,30 @@ impl Pontra {
         let access = McpAccess { url: registration.url.clone(), token: registration.token.clone() };
         let names: Vec<String> = job.tools.iter().map(|t| t.name.clone()).collect();
         let system = system_prompt(&job.display, &job.app_name);
-        let start = AgentSession::start(
-            &command,
-            SessionOptions { tool: account.tool, system_prompt: &system, mcp: &access, tools: &names, model },
-        );
-        let mut session = tokio::select! {
-            session = start => session.map_err(|e| classify(&format!("{e:#}"), "")).map_err(|f| match f {
-                Failure::Other(m) => Failure::Unavailable(m),
-                other => other,
-            })?,
-            _ = stop.notified() => return Err(Failure::Stopped),
+        let mut session = match account.tool {
+            Tool::Claude => {
+                let command = AgentCommand::for_account(account, &self.0.data_dir).map_err(|e| Failure::Unavailable(e.to_string()))?;
+                let start = AgentSession::start(
+                    &command,
+                    SessionOptions { tool: account.tool, system_prompt: &system, mcp: &access, tools: &names, model },
+                );
+                tokio::select! {
+                    session = start => Session::Acp(session.map_err(|e| classify(&format!("{e:#}"), "")).map_err(|f| match f {
+                        Failure::Other(m) => Failure::Unavailable(m),
+                        other => other,
+                    })?),
+                    _ = stop.notified() => return Err(Failure::Stopped),
+                }
+            }
+            Tool::Codex => {
+                let run_home = codex_run_home(&self.0.data_dir, &account.id, account.home.as_deref()).map_err(|e| Failure::Unavailable(format!("{e:#}")))?;
+                Session::Codex(
+                    CodexSession::start(run_home, account.home.as_deref(), &system, &access, model).map_err(|e| Failure::Unavailable(format!("{e:#}")))?,
+                )
+            }
         };
-        if !session.models.is_empty() {
-            self.set_account_models(&account.id, session.models.clone());
+        if !session.models().is_empty() {
+            self.set_account_models(&account.id, session.models().to_vec());
         }
 
         let text = Arc::new(Mutex::new(String::new()));
@@ -322,7 +344,7 @@ impl Pontra {
             None => job.prompt.clone(),
         };
         let canceller = session.canceller();
-        let current_model = session.current_model.clone();
+        let current_model = session.current_model();
         let conn = job.conn;
         let task = job.task.clone();
         let sink = self.clone();
@@ -341,8 +363,8 @@ impl Pontra {
             let result = loop {
                 tokio::select! {
                     result = &mut turn => break result,
-                    _ = stop.notified(), if !cancelled => { cancelled = true; let _ = canceller.cancel().await; }
-                    _ = give_up.notified(), if !cancelled => { cancelled = true; let _ = canceller.cancel().await; }
+                    _ = stop.notified(), if !cancelled => { cancelled = true; canceller.cancel().await; }
+                    _ = give_up.notified(), if !cancelled => { cancelled = true; canceller.cancel().await; }
                 }
             };
             result
@@ -368,18 +390,43 @@ impl Pontra {
                 }
                 Ok(Done { text, tokens: used, model: current_model.unwrap_or_else(|| model.to_owned()) })
             }
-            Err(error) => Err(classify(&format!("{} {}", error.message, error.data.map(|d| d.to_string()).unwrap_or_default()), &stderr)),
+            Err(error) => Err(match {
+                let raw = format!("{} {}", error.message, error.data.map(|d| d.to_string()).unwrap_or_default());
+                tracing::warn!("task failed: {}", raw.chars().take(600).collect::<String>());
+                classify(&raw, &stderr)
+            } {
+                Failure::ModelUnavailable(_) => Failure::ModelUnavailable(current_model.unwrap_or_else(|| model.to_owned())),
+                other => other,
+            }),
         }
     }
 
-    fn set_account_models(&self, id: &str, models: Vec<crate::store::ModelInfo>) {
+    fn set_account_models(&self, id: &str, mut models: Vec<crate::store::ModelInfo>) {
         let mut store = self.store();
-        if let Some(account) = store.data.accounts.iter_mut().find(|a| a.id == id)
-            && account.models != models
-        {
-            account.models = models;
-            self.save(&store);
+        if let Some(account) = store.data.accounts.iter_mut().find(|a| a.id == id) {
+            models.retain(|m| !account.unavailable_models.contains(&m.id));
+            if account.models != models {
+                account.models = models;
+                self.save(&store);
+                drop(store);
+                self.refresh_all_models();
+            }
         }
+    }
+
+    /// The plan refused a model: hide it for this account and pick another.
+    fn mark_model_unavailable(&self, id: &str, model: &str) -> Option<Account> {
+        let mut store = self.store();
+        let account = store.data.accounts.iter_mut().find(|a| a.id == id)?;
+        if !account.unavailable_models.iter().any(|m| m == model) {
+            account.unavailable_models.push(model.to_owned());
+        }
+        account.models.retain(|m| m.id != model);
+        let account = account.clone();
+        self.save(&store);
+        drop(store);
+        self.refresh_all_models();
+        Some(account)
     }
 
     fn mark_limited(&self, account_id: &str, resets_at: u64) {
@@ -477,11 +524,72 @@ struct Done {
     model: String,
 }
 
+/// A running agent: Claude Code over ACP, or Codex through its CLI.
+enum Session {
+    Acp(AgentSession),
+    Codex(CodexSession),
+}
+
+enum Cancel {
+    Acp(crate::agent::Canceller),
+    Codex(Arc<Notify>),
+}
+
+impl Cancel {
+    async fn cancel(&self) {
+        match self {
+            Cancel::Acp(c) => {
+                let _ = c.cancel().await;
+            }
+            Cancel::Codex(notify) => notify.notify_one(),
+        }
+    }
+}
+
+impl Session {
+    fn models(&self) -> &[crate::store::ModelInfo] {
+        match self {
+            Session::Acp(s) => &s.models,
+            Session::Codex(s) => &s.models,
+        }
+    }
+
+    fn current_model(&self) -> Option<String> {
+        match self {
+            Session::Acp(s) => s.current_model.clone(),
+            Session::Codex(s) => s.current_model.clone(),
+        }
+    }
+
+    fn canceller(&self) -> Cancel {
+        match self {
+            Session::Acp(s) => Cancel::Acp(s.canceller()),
+            Session::Codex(s) => Cancel::Codex(s.canceller()),
+        }
+    }
+
+    fn recent_stderr(&self) -> String {
+        match self {
+            Session::Acp(s) => s.recent_stderr(),
+            Session::Codex(s) => s.recent_stderr(),
+        }
+    }
+
+    async fn prompt(&mut self, text: &str, on_event: impl FnMut(AgentEvent)) -> Result<crate::turn::TurnOutcome, crate::acp::RpcError> {
+        match self {
+            Session::Acp(s) => s.prompt(text, on_event).await,
+            Session::Codex(s) => s.prompt(text, on_event).await,
+        }
+    }
+}
+
 #[derive(Debug)]
 enum Failure {
     Stopped,
     ToolRefused(String),
     Limit { resets_at: u64 },
+    /// The plan does not include the model (the id, when known).
+    ModelUnavailable(String),
     Unavailable(String),
     Other(String),
 }
@@ -493,6 +601,7 @@ impl Failure {
             Failure::ToolRefused(message) => WireError::new("tool_refused", message.clone()),
             Failure::Limit { resets_at } => WireError::new("limit", format!("{} hit its plan limit", account.label))
                 .with_extra(json!({ "resetsAt": resets_at, "account": account.label, "ownAiAllowed": own_ai })),
+            Failure::ModelUnavailable(model) => WireError::new("ai_unavailable", format!("{} can't use the model {model}", account.label)),
             Failure::Unavailable(message) => WireError::new("ai_unavailable", message.clone()),
             Failure::Other(message) => WireError::new("failed", message.clone()),
         }
@@ -507,6 +616,9 @@ fn limit_error(account: &Account, own_ai: bool) -> WireError {
 fn classify(message: &str, extra: &str) -> Failure {
     let all = format!("{message}\n{extra}");
     let lower = all.to_ascii_lowercase();
+    if lower.contains("model_not_found") || (lower.contains("model") && (lower.contains("not supported") || lower.contains("does not exist") || lower.contains("not available"))) {
+        return Failure::ModelUnavailable(String::new());
+    }
     if lower.contains("limit") && (lower.contains("reset") || lower.contains("usage limit") || lower.contains("rate limit") || lower.contains("hit your limit")) {
         return Failure::Limit { resets_at: parse_reset(&all, now_ms()) };
     }

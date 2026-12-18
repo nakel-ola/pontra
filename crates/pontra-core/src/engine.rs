@@ -854,6 +854,7 @@ impl Pontra {
             email: None,
             plan: None,
             models: vec![],
+            unavailable_models: vec![],
             limited_until: None,
         };
         {
@@ -912,7 +913,8 @@ impl Pontra {
         if let Some(account) = store.data.accounts.iter_mut().find(|a| a.id == id) {
             account.email = email;
             account.plan = plan;
-            if let Some(models) = models.filter(|m| !m.is_empty()) {
+            if let Some(mut models) = models.filter(|m| !m.is_empty()) {
+                models.retain(|m| !account.unavailable_models.contains(&m.id));
                 account.models = models;
             }
         }

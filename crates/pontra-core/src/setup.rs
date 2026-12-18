@@ -35,7 +35,9 @@ impl Pontra {
         }
         self.set_tools(tools);
         for account in self.accounts() {
-            self.refresh_account(&account).await;
+            if self.refresh_account(&account).await && account.tool == Tool::Codex {
+                let _ = self.discover_models(&account).await;
+            }
         }
         self.refresh_all_models();
         self.changed();
@@ -62,7 +64,16 @@ impl Pontra {
 
     /// Asks the agent which models an account offers, without sending a prompt.
     pub async fn discover_models(&self, account: &Account) -> anyhow::Result<()> {
-        let command = AgentCommand::for_account(account)?;
+        if account.tool == Tool::Codex {
+            let models = crate::codex_exec::account_models(account.home.as_deref());
+            if !models.is_empty() {
+                self.set_account_info(&account.id, account.email.clone(), account.plan.clone(), Some(models));
+                self.refresh_all_models();
+                self.changed();
+            }
+            return Ok(());
+        }
+        let command = AgentCommand::for_account(account, &self.0.data_dir)?;
         let registration = self.0.mcp.register(vec![], Arc::new(NoTools));
         let access = McpAccess { url: registration.url.clone(), token: registration.token.clone() };
         let session = AgentSession::start(

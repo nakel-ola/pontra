@@ -440,6 +440,8 @@ export function createPontra(options: PontraOptions): Pontra {
         if (message.token) storage.setItem(TOKEN_KEY, message.token)
         trustUntil = message.trustUntil ? new Date(message.trustUntil) : null
         allowed = message.allowed ?? []
+        // Paired means connected: settle the state before `done` resolves.
+        setState('connected')
         pairing?.resolve()
         pairing = null
         break

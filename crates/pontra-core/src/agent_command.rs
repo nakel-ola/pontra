@@ -9,7 +9,6 @@ use crate::store::{Account, Tool};
 
 /// The adapter versions Pontra is tested with.
 pub const CLAUDE_AGENT_ACP_VERSION: &str = "0.118.1";
-pub const CODEX_ACP_VERSION: &str = "0.16.0";
 
 /// How to start the agent process.
 #[derive(Debug, Clone)]
@@ -20,10 +19,15 @@ pub struct AgentCommand {
 }
 
 impl AgentCommand {
-    pub fn for_account(account: &Account) -> anyhow::Result<Self> {
+    /// `data_dir` is Pontra's own folder: Codex runs from a home inside it.
+    pub fn for_account(account: &Account, data_dir: &Path) -> anyhow::Result<Self> {
         match account.tool {
             Tool::Claude => Self::claude(account.home.as_deref()),
-            Tool::Codex => Self::codex(account.home.as_deref()),
+            // Codex runs through its own CLI: see `crate::codex_exec`.
+            Tool::Codex => {
+                let _ = data_dir;
+                anyhow::bail!("Codex runs through codex_exec, not an ACP adapter")
+            }
         }
     }
 
@@ -38,26 +42,91 @@ impl AgentCommand {
         }
         Ok(adapter("PONTRA_CLAUDE_ACP", &format!("@agentclientprotocol/claude-agent-acp@{CLAUDE_AGENT_ACP_VERSION}"), vec![], env))
     }
+}
 
-    /// Codex through `codex-acp`. Codex's own shell and file tools stay inside a
-    /// read-only sandbox in an empty folder, and every command needs approval,
-    /// which Pontra refuses (see [`crate::permissions`]).
-    fn codex(home: Option<&Path>) -> anyhow::Result<Self> {
-        cli_path(Tool::Codex).context("Codex is not installed")?;
-        let mut env: Vec<(OsString, OsString)> = vec![];
-        if let Some(home) = home {
-            env.push(("CODEX_HOME".into(), home.as_os_str().to_owned()));
-        }
-        let config = [
-            "sandbox_mode=\"read-only\"",
-            "approval_policy=\"untrusted\"",
-            "tools.web_search=false",
-            "sandbox_workspace_write.network_access=false",
-            "project_doc_max_bytes=0",
-        ];
-        let args = config.iter().flat_map(|c| ["-c".into(), OsString::from(*c)]).collect();
-        Ok(adapter("PONTRA_CODEX_ACP", &format!("@zed-industries/codex-acp@{CODEX_ACP_VERSION}"), args, env))
+/// Everything Codex may use for a website's task. Written into a home folder
+/// Pontra owns, so the person's own Codex setup (their MCP servers, ChatGPT
+/// apps, plugins, hooks, skills, AGENTS.md) never reaches a website.
+pub const CODEX_CONFIG: &str = r#"# Written by Pontra. Codex runs website tasks with this file only.
+sandbox_mode = "read-only"
+approval_policy = "never"
+web_search = "disabled"
+project_doc_max_bytes = 0
+include_apply_patch_tool = false
+check_for_update_on_startup = false
+
+[sandbox_workspace_write]
+network_access = false
+
+[history]
+persistence = "none"
+
+[features]
+apps = false
+browser_use = false
+browser_use_external = false
+browser_use_full_cdp_access = false
+computer_use = false
+in_app_browser = false
+plugins = false
+remote_plugin = false
+hooks = false
+shell_tool = false
+unified_exec = false
+shell_snapshot = false
+image_generation = false
+view_image = false
+multi_agent = false
+skill_search = false
+skill_mcp_dependency_install = false
+tool_suggest = false
+goals = false
+sleep_tool = false
+workspace_dependencies = false
+worktrees = false
+realtime_conversation = false
+in_app_local_automation = false
+browser_annotation_api = false
+tool_call_mcp_elicitation = false
+# Code mode stays on: these models reach every tool, Pontra's included,
+# through it. It is a bare JavaScript sandbox with no file, network or
+# process access, and the shell and patch tools it could call are off.
+"#;
+
+/// Codex's login folder for an account: the one it signed in with, or `~/.codex`.
+pub fn codex_login_home(home: Option<&Path>) -> Option<PathBuf> {
+    if let Some(home) = home {
+        return Some(home.to_owned());
     }
+    if let Some(env) = std::env::var_os("CODEX_HOME") {
+        return Some(PathBuf::from(env));
+    }
+    let user = std::env::var_os(if cfg!(windows) { "USERPROFILE" } else { "HOME" })?;
+    Some(PathBuf::from(user).join(".codex"))
+}
+
+/// Prepares `<data>/agents/codex/<account>`: Pontra's config plus the
+/// account's login (`auth.json`), linked so token refreshes reach both.
+pub fn codex_run_home(data_dir: &Path, account_id: &str, home: Option<&Path>) -> anyhow::Result<PathBuf> {
+    let run_home = data_dir.join("agents").join("codex").join(account_id);
+    std::fs::create_dir_all(&run_home)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&run_home, std::fs::Permissions::from_mode(0o700));
+    }
+    std::fs::write(run_home.join("config.toml"), CODEX_CONFIG)?;
+    let login = codex_login_home(home).context("Couldn't find Codex's login folder")?.join("auth.json");
+    anyhow::ensure!(login.exists(), "Codex is not signed in for this account");
+    let auth = run_home.join("auth.json");
+    let _ = std::fs::remove_file(&auth);
+    #[cfg(unix)]
+    std::os::unix::fs::symlink(&login, &auth)?;
+    #[cfg(windows)]
+    if std::os::windows::fs::symlink_file(&login, &auth).is_err() {
+        std::fs::copy(&login, &auth)?;
+    }
+    Ok(run_home)
 }
 
 fn adapter(var: &str, package: &str, extra: Vec<OsString>, env: Vec<(OsString, OsString)>) -> AgentCommand {
