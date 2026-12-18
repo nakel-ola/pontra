@@ -69,7 +69,7 @@ function heroRunning(run) {
 }
 
 function heroIdle(s) {
-  if (!s.settings.onboarded || !s.accounts.some((a) => a.email)) {
+  if (!s.settings.onboarded || !s.accounts.some((a) => a.signedIn)) {
     return `<div class="hero st">${art.setup()}<div class="h2">Finish setting up</div><p class="p">Pick the AI on this ${computerWord} that websites can use.</p>
       <button class="btn pill primary" data-act="onboarding" style="margin-top:4px">Set up Pontra</button></div>`
   }
@@ -131,8 +131,8 @@ function siteList(s) {
 
 function accountMenu(site, s) {
   const items = s.accounts
-    .map((a) => `<button role="menuitemradio" aria-checked="${a.id === site.accountId}" class="${a.id === site.accountId ? 'on' : ''}" data-act="pick-account" data-origin="${esc(site.origin)}" data-id="${esc(a.id)}" ${a.email ? '' : 'disabled'}>
-        ${avatar(a.label)}<span class="grow"><div style="font-weight:600">${esc(accountName(a))}</div><div class="tiny">${a.email ? `${tokens(a.tokensWeek)} tokens this week${a.limited ? ' · at its limit' : ''}` : 'Signed out'}</div></span>${a.id === site.accountId ? icon.check() : ''}</button>`)
+    .map((a) => `<button role="menuitemradio" aria-checked="${a.id === site.accountId}" class="${a.id === site.accountId ? 'on' : ''}" data-act="pick-account" data-origin="${esc(site.origin)}" data-id="${esc(a.id)}" ${a.signedIn ? '' : 'disabled'}>
+        ${avatar(a.label)}<span class="grow"><div style="font-weight:600">${esc(accountName(a))}</div><div class="tiny">${a.signedIn ? `${tokens(a.tokensWeek)} tokens this week${a.limited ? ' · at its limit' : ''}` : 'Signed out'}</div></span>${a.id === site.accountId ? icon.check() : ''}</button>`)
     .join('')
   return `<div class="menu" role="menu" style="top:34px;right:0">
     <div class="mh">${esc(site.display)} uses</div>${items}<hr>

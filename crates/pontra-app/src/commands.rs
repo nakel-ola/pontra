@@ -197,7 +197,7 @@ pub fn diagnostics(state: State<'_, AppState>) -> String {
             "Account {:?} ({:?}): {}, {} models{}",
             account.account.label,
             account.account.tool,
-            if account.account.email.is_some() { "signed in" } else { "signed out" },
+            if account.account.signed_in { "signed in" } else { "signed out" },
             account.models.len(),
             if account.limited { ", at its limit" } else { "" }
         ));

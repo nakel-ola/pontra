@@ -64,7 +64,7 @@ function siteDetail(x, s) {
       return `<div class="row"><div class="t"><div>${esc(a.label)}</div>${note ? `<div class="small">${note}</div>` : ''}</div><input class="toggle" type="checkbox" data-site="ability" data-id="${esc(a.id)}" ${on ? 'checked' : ''} ${x.blocked ? 'disabled' : ''} aria-label="${esc(a.label)}"></div>`
     })
     .join('')
-  const accounts = s.accounts.filter((a) => a.email || a.id === x.accountId)
+  const accounts = s.accounts.filter((a) => a.signedIn || a.id === x.accountId)
   const models = account?.models ?? []
   const trustLabel = x.trust === 'always' ? 'Always' : x.trustUntil ? `Until ${day(x.trustUntil)}, ${clock(x.trustUntil)}` : ''
   return `<div class="dhead"><div class="grow"><div style="font-size:16px;font-weight:700">${esc(x.display)}</div><div class="small">${esc(x.appName)} · ${tokens(x.tokensWeek)} this week${x.local ? ' · on this computer' : ''}</div></div>
@@ -95,8 +95,8 @@ function aiTools(s) {
       ${status.installed ? `<button class="btn sm" data-act="add-open" data-tool="${tool}">Add account</button>` : busy[`install-${tool}`] ? '<span class="spin"></span>' : `<button class="btn sm" data-act="install" data-tool="${tool}">Install</button>`}</div>`
     const rows = accounts
       .map((a) => `<div class="row" style="position:relative">${avatar(a.label)}<div class="t"><div>${esc(a.label)} ${a.isDefault ? '<span class="tag">default</span>' : ''} ${a.limited ? '<span class="badge warn">at its limit</span>' : ''}</div>
-          <div class="small ellipsis">${a.email ? esc([a.email, a.plan && `${a.plan} plan`].filter(Boolean).join(' · ')) : '<span class="bad">Signed out</span>'}</div></div>
-        ${busy[`signin-${a.id}`] ? '<span class="small">Finish in your browser…</span><span class="spin"></span>' : a.email ? `<span class="small">${tokens(a.tokensWeek)} this week</span>` : `<button class="btn sm" data-act="signin" data-id="${esc(a.id)}">Sign in</button>`}
+          <div class="small ellipsis">${a.signedIn ? esc([a.email ?? 'Signed in', a.plan && `${a.plan} plan`].filter(Boolean).join(' · ')) : '<span class="bad">Signed out</span>'}</div></div>
+        ${busy[`signin-${a.id}`] ? '<span class="small">Finish in your browser…</span><span class="spin"></span>' : a.signedIn ? `<span class="small">${tokens(a.tokensWeek)} this week</span>` : `<button class="btn sm" data-act="signin" data-id="${esc(a.id)}">Sign in</button>`}
         <button class="btn sm" data-act="acct-menu" data-id="${esc(a.id)}" aria-label="More for ${esc(a.label)}">${icon.dots()}</button>
         ${menuFor === a.id ? `<div class="menu" style="top:40px;right:10px;min-width:180px">
             ${a.isDefault ? '' : `<button data-act="make-default" data-id="${esc(a.id)}">Use for new websites</button>`}
@@ -106,7 +106,7 @@ function aiTools(s) {
       .join('')
     return `<div class="group" style="margin-bottom:12px">${head}${rows}</div>`
   }
-  const signedIn = s.accounts.filter((a) => a.email)
+  const signedIn = s.accounts.filter((a) => a.signedIn)
   const def = s.accounts.find((a) => a.isDefault)
   const defaults = signedIn
     .flatMap((a) => a.models.map((m) => `<option value="${esc(a.id)}|${esc(m.id)}" ${a.isDefault && (m.id === s.settings.defaultModel || m.id.includes(s.settings.defaultModel)) ? 'selected' : ''}>${esc(a.label)} · ${esc(m.label || m.id)}</option>`))

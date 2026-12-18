@@ -853,6 +853,7 @@ impl Pontra {
             home,
             email: None,
             plan: None,
+            signed_in: false,
             models: vec![],
             unavailable_models: vec![],
             limited_until: None,
@@ -909,11 +910,14 @@ impl Pontra {
         self.changed();
     }
 
-    pub(crate) fn set_account_info(&self, id: &str, email: Option<String>, plan: Option<String>, models: Option<Vec<ModelInfo>>) {
+    pub(crate) fn set_account_info(&self, id: &str, signed_in: Option<bool>, email: Option<String>, plan: Option<String>, models: Option<Vec<ModelInfo>>) {
         let mut store = self.store();
         if let Some(account) = store.data.accounts.iter_mut().find(|a| a.id == id) {
             account.email = email;
             account.plan = plan;
+            if let Some(signed_in) = signed_in {
+                account.signed_in = signed_in;
+            }
             if let Some(mut models) = models.filter(|m| !m.is_empty()) {
                 models.retain(|m| !account.unavailable_models.contains(&m.id));
                 account.models = models;

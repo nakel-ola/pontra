@@ -18,7 +18,7 @@ listen('install-progress', ({ tool, line }) => {
   if (el) el.textContent = logs[tool].join('\n')
 })
 
-const ready = (s) => s.accounts.some((a) => a.email)
+const ready = (s) => s.accounts.some((a) => a.signedIn)
 
 function art(n, s) {
   if (n === 1) {
@@ -29,7 +29,7 @@ function art(n, s) {
     </svg><div class="small">One ${computerWord}, every website you approve</div>`
   }
   if (n === 2) {
-    const count = ['claude', 'codex'].filter((t) => s.accounts.some((a) => a.tool === t && a.email)).length
+    const count = ['claude', 'codex'].filter((t) => s.accounts.some((a) => a.tool === t && a.signedIn)).length
     return `<div style="display:flex;align-items:center"><span class="tool-ic" style="width:72px;height:72px;border-radius:18px;background:var(--card);box-shadow:0 8px 24px rgba(0,0,0,.12);z-index:1">${icon.claude(36)}</span>
       <span class="tool-ic" style="width:62px;height:62px;border-radius:16px;background:var(--card);margin-left:-8px;transform:rotate(8deg);opacity:${s.tools.codex?.installed ? 1 : .55}">${icon.codex(30)}</span></div>
       <div class="small">${count} of 2 tools ready</div>`
@@ -52,7 +52,7 @@ function art(n, s) {
 function toolRow(tool, s) {
   const status = s.tools[tool]
   const accounts = s.accounts.filter((a) => a.tool === tool)
-  const signedIn = accounts.filter((a) => a.email)
+  const signedIn = accounts.filter((a) => a.signedIn)
   let detail
   let action
   if (busy[tool] === 'install') {

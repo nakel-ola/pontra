@@ -112,13 +112,13 @@ async fn start_engine(app: AppHandle, pontra: Pontra) {
     if pontra.accounts().is_empty() {
         for tool in [Tool::Claude, Tool::Codex] {
             if pontra.existing_sign_in(tool).await.is_some() {
-                pontra.add_account(tool, "Personal", true);
+                pontra.add_account(tool, if tool == Tool::Claude { "Claude" } else { "Codex" }, true);
             }
         }
     }
     pontra.refresh_tools().await;
     for account in pontra.accounts() {
-        if account.tool == Tool::Claude && account.models.is_empty() && account.email.is_some() {
+        if account.tool == Tool::Claude && account.models.is_empty() && account.signed_in {
             if let Err(error) = pontra.discover_models(&account).await {
                 tracing::info!("couldn't list models for {}: {error:#}", account.label);
             }

@@ -45,6 +45,9 @@ pub struct Account {
     /// `None` uses the tool's default folder, the login the person already had.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub home: Option<PathBuf>,
+    /// Whether the tool says this account is signed in (Codex reports no email).
+    #[serde(default)]
+    pub signed_in: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

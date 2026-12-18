@@ -7,9 +7,9 @@ const H = 3600e3
 
 const claudeModels = [{ id: 'opus', label: 'Opus', note: 'Most capable' }, { id: 'sonnet', label: 'Sonnet', note: 'Balanced' }, { id: 'haiku', label: 'Haiku', note: 'Fastest' }]
 const accounts = [
-  { id: 'a1', label: 'Work', tool: 'claude', email: 'a.lee@contoso.com', plan: 'Max', models: claudeModels, isDefault: true, tokensWeek: 152000, limited: state === 'limit' },
-  { id: 'a2', label: 'Personal', tool: 'claude', email: 'alex@example.com', plan: 'Pro', models: claudeModels, isDefault: false, tokensWeek: 32000, limited: false },
-  { id: 'a3', label: 'Codex', tool: 'codex', email: q.get('codex') === 'out' ? null : 'alex@example.com', plan: 'Plus', models: [{ id: 'gpt-6-luna', label: 'GPT-6-Luna' }, { id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' }], isDefault: false, tokensWeek: 0, limited: false },
+  { id: 'a1', label: 'Work', tool: 'claude', email: 'a.lee@contoso.com', plan: 'Max', signedIn: true, models: claudeModels, isDefault: true, tokensWeek: 152000, limited: state === 'limit' },
+  { id: 'a2', label: 'Personal', tool: 'claude', email: 'alex@example.com', plan: 'Pro', signedIn: true, models: claudeModels, isDefault: false, tokensWeek: 32000, limited: false },
+  { id: 'a3', label: 'Codex', tool: 'codex', signedIn: q.get('codex') !== 'out', email: null, plan: null, models: [{ id: 'gpt-6-luna', label: 'GPT-6-Luna' }, { id: 'gpt-5.6-luna', label: 'GPT-5.6-Luna' }], isDefault: false, tokensWeek: 0, limited: false },
 ]
 const abilities = [
   { id: 'read_ticket', label: 'Read the ticket you have open' },

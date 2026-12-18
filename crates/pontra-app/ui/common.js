@@ -128,7 +128,7 @@ export const pairState = new Map()
 export function choiceFor(pair, s) {
   let c = pairState.get(pair.id)
   if (!c) {
-    const signedIn = s.accounts.filter((a) => a.email)
+    const signedIn = s.accounts.filter((a) => a.signedIn)
     const def = signedIn.find((a) => a.isDefault) ?? signedIn[0] ?? s.accounts[0]
     const site = s.sites.find((x) => x.origin === pair.origin)
     c = {
@@ -163,7 +163,7 @@ export function pairLead(pair) {
 /** The controls: abilities, account, trust, running on its own. */
 export function pairControls(pair, s) {
   const c = choiceFor(pair, s)
-  const signedIn = s.accounts.filter((a) => a.email)
+  const signedIn = s.accounts.filter((a) => a.signedIn)
   const accounts = signedIn.length ? signedIn : s.accounts
   const abilities = pair.abilities
     .map((a) => {

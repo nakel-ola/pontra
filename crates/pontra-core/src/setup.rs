@@ -47,11 +47,11 @@ impl Pontra {
     pub async fn refresh_account(&self, account: &Account) -> bool {
         match accounts::status(account.tool, account.home.as_deref()).await {
             Some(sign_in) if sign_in.signed_in => {
-                self.set_account_info(&account.id, sign_in.email, sign_in.plan, None);
+                self.set_account_info(&account.id, Some(true), sign_in.email, sign_in.plan, None);
                 true
             }
             _ => {
-                self.set_account_info(&account.id, None, None, None);
+                self.set_account_info(&account.id, Some(false), None, None, None);
                 false
             }
         }
@@ -67,7 +67,7 @@ impl Pontra {
         if account.tool == Tool::Codex {
             let models = crate::codex_exec::account_models(account.home.as_deref());
             if !models.is_empty() {
-                self.set_account_info(&account.id, account.email.clone(), account.plan.clone(), Some(models));
+                self.set_account_info(&account.id, None, account.email.clone(), account.plan.clone(), Some(models));
                 self.refresh_all_models();
                 self.changed();
             }
@@ -82,7 +82,7 @@ impl Pontra {
         )
         .await?;
         if !session.models.is_empty() {
-            self.set_account_info(&account.id, account.email.clone(), account.plan.clone(), Some(session.models.clone()));
+            self.set_account_info(&account.id, None, account.email.clone(), account.plan.clone(), Some(session.models.clone()));
             self.refresh_all_models();
             self.changed();
         }
@@ -102,7 +102,7 @@ impl Pontra {
             .await
             .filter(|s| s.signed_in)
             .ok_or_else(|| anyhow::anyhow!("Sign-in did not finish"))?;
-        self.set_account_info(&account.id, sign_in.email.clone(), sign_in.plan.clone(), None);
+        self.set_account_info(&account.id, Some(true), sign_in.email.clone(), sign_in.plan.clone(), None);
         self.changed();
         Ok(sign_in)
     }
