@@ -4,6 +4,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod commands;
+mod updates;
 mod windows;
 
 use std::sync::Mutex;
@@ -37,6 +38,8 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, None))
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
             commands::open_logs,
@@ -63,6 +66,10 @@ fn main() {
             commands::open_url,
             commands::diagnostics,
             commands::quit,
+            updates::update_status,
+            updates::check_update,
+            updates::install_update,
+            updates::restart_app,
         ])
         .setup(|app| {
             #[cfg(target_os = "macos")]
@@ -90,6 +97,7 @@ fn main() {
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(start_engine(handle.clone(), pontra.clone()));
             tauri::async_runtime::spawn(forward_events(handle.clone(), pontra.clone()));
+            tauri::async_runtime::spawn(updates::run(handle.clone()));
             if !pontra.settings().onboarded {
                 open_onboarding(&handle);
             }

@@ -49,6 +49,7 @@ window.__TAURI__ = {
     invoke: async (cmd, args) => {
       if (cmd === 'snapshot') return snapshot
       if (cmd === 'server_port') return 47213
+      if (cmd === 'update_status') return ({ ready: { state: 'ready', version: '0.2.0' }, available: { state: 'available', version: '0.2.0' }, downloading: { state: 'downloading', version: '0.2.0', percent: 40 }, current: { state: 'current', checkedAt: Date.now() } })[q.get('update')] ?? { state: 'idle' }
       if (cmd === 'diagnostics') return 'Pontra 0.1.0\nSystem: macos aarch64\nLocal server: 127.0.0.1:47213'
       console.log('[preview] invoke', cmd, JSON.stringify(args ?? {}))
       return null

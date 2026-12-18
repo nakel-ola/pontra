@@ -1,7 +1,7 @@
 // Settings: Websites, AI tools, General.
 import {
   invoke, listen, onSnapshot, current, refresh, esc, tokens, ago, day, clock, icon, toolIcon, toolName, siteAvatar, accountAvatar, accountLogo,
-  accountName, TRUST, BUDGETS, platform, computerWord,
+  accountName, TRUST, BUDGETS, platform, computerWord, watchUpdates, updateInfo, updateAction,
 } from './common.js'
 
 const root = document.getElementById('app')
@@ -30,6 +30,7 @@ function go(target) {
 }
 go(params.get('section'))
 listen('section', (target) => { go(target); render() })
+watchUpdates(() => render())
 listen('install-progress', ({ tool, line }) => {
   installLog[tool] = line
   const el = root.querySelector(`[data-log="${tool}"]`)
@@ -151,7 +152,7 @@ function general(s) {
     </div>
     <div class="label">Updates</div>
     <div class="group">
-      <div class="row"><div class="t"><div>Pontra ${esc(s.version)}</div><div class="small">Opens the download page with the newest version</div></div><button class="btn sm" data-act="url" data-url="https://pontra.dev/download">Check now</button></div>
+      ${(() => { const u = updateInfo(); return `<div class="row"><div class="t"><div>Pontra ${esc(s.version)}</div><div class="small">${esc(u.text)}</div></div>${u.button ? `<button class="btn sm ${u.button[1] === 'restart-app' || u.button[1] === 'install-update' ? 'primary' : ''}" data-act="${u.button[1]}">${u.button[0]}</button>` : ''}</div>` })()}
       <div class="row"><div class="t">Install updates automatically</div><input class="toggle" type="checkbox" data-set="autoUpdate" ${s.settings.autoUpdate ? 'checked' : ''}></div>
     </div>
     <div class="label">Privacy</div>
@@ -267,6 +268,7 @@ async function settingChange(el) {
 }
 
 async function act(name, el) {
+  if (updateAction(name)) return
   const s = current()
   error = ''
   try {

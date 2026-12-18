@@ -54,6 +54,18 @@
     },
     "externalBin": [
       "binaries/claude-agent-acp"
-    ]
+    ],
+    "createUpdaterArtifacts": true
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNCMEJCNkM2QTRFQUY2RjAKUldUdzl1cWt4cllMTzFqa1ZWcllIdGQ5MTVWTFNvRFQ1bGM0OTFmWU9mZ2p6NSs5S2dlVEdUVEgK",
+      "endpoints": [
+        "https://pontra.dev/updates/{{target}}-{{arch}}.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
   }
 }

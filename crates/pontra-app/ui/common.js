@@ -277,3 +277,34 @@ export async function approve(pair) {
   })
   pairState.delete(pair.id)
 }
+
+// ----- updates -----------------------------------------------------------------
+
+/** The newest update status, kept fresh by `watchUpdates`. */
+export let update = { state: 'idle' }
+
+export function watchUpdates(onChange) {
+  invoke('update_status').then((u) => { update = u; onChange() }).catch(() => {})
+  listen('update', (u) => { update = u; onChange() })
+}
+
+/** One line about updates, and the button that goes with it. */
+export function updateInfo(u = update) {
+  switch (u.state) {
+    case 'checking': return { text: 'Checking for updates…', button: null }
+    case 'current': return { text: `Up to date · checked ${new Date(u.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, button: ['Check now', 'check-update'] }
+    case 'available': return { text: `Pontra ${u.version} is available`, button: ['Install', 'install-update'] }
+    case 'downloading': return { text: `Downloading Pontra ${u.version}${u.percent != null ? ` · ${u.percent}%` : '…'}`, button: null }
+    case 'ready': return { text: `Pontra ${u.version} is installed. Restart to start using it.`, button: ['Restart', 'restart-app'] }
+    case 'failed': return { text: u.error, button: ['Try again', 'check-update'] }
+    default: return { text: 'Pontra checks for updates every 6 hours', button: ['Check now', 'check-update'] }
+  }
+}
+
+/** Runs an update button's action. */
+export function updateAction(name) {
+  if (name === 'check-update') return invoke('check_update'), true
+  if (name === 'install-update') return invoke('install_update'), true
+  if (name === 'restart-app') return invoke('restart_app'), true
+  return false
+}

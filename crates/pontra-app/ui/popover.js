@@ -3,7 +3,7 @@
 import {
   invoke, listen, onSnapshot, current, refresh, esc, tokens, mmss, clock, icon, art, accountLogo, accountName,
   codeDigits, pairTitle, pairLead, pairControls, pairSentence, wirePairControls, approve, computerWord, toolName,
-  pri, ghost,
+  pri, ghost, update, watchUpdates, updateInfo, updateAction,
 } from './common.js'
 
 const root = document.getElementById('app')
@@ -212,7 +212,7 @@ function diagScreen(s) {
       <div class="kv"><span>Last error</span><span class="ellipsis" style="max-width:200px">${failed ? esc(failed.detail?.message ?? failed.detail?.code ?? 'failed') : 'None'}</span></div>
     </div>
     <div class="pair2">${ghost('Open logs', 'data-act="logs"')}${pri(copied ? 'Copied' : 'Copy report', icon.copy(), 'data-act="copy-report"')}</div>
-    <button class="link plain" style="font-weight:600;font-size:13px;color:var(--ink)" data-act="url" data-url="https://pontra.dev/download">Check for updates</button>`
+    ${(() => { const u = updateInfo(); return `<div style="display:flex;align-items:center;gap:8px;padding:0 4px"><span class="small grow">${esc(u.text)}</span>${u.button ? `<button class="link plain" style="font-weight:600;font-size:13px;color:var(--ink)" data-act="${u.button[1]}">${u.button[0] === 'Check now' ? 'Check for updates' : u.button[0]}</button>` : ''}</div>` })()}`
 }
 
 function helpScreen() {
@@ -262,7 +262,13 @@ function readyScreen(s) {
   return header(s.sites.length ? connected : '') +
     `<div class="hero dash st">${art.ready()}<div class="h2">Ready</div>
       <p class="p">${s.sites.length ? 'Use AI on a connected website.<br>Each one uses the account you pick.' : `Open a website that works with Pontra<br>and click its Connect button.`}</p></div>
-    ${sitesBox(s, false)}${bar(s)}`
+    ${sitesBox(s, false)}${updateStrip()}${bar(s)}`
+}
+
+/** "Pontra 0.2.0 is ready · Restart", once an update is installed. */
+function updateStrip() {
+  if (update.state !== 'ready') return ''
+  return `<div class="upd"><span class="dot on"></span><span class="grow">Pontra ${esc(update.version)} is ready</span><button class="link plain" data-act="restart-app">Restart</button></div>`
 }
 
 // ----- render ------------------------------------------------------------------
@@ -327,6 +333,7 @@ function fit() {
 
 async function act(name, el) {
   error = ''
+  if (updateAction(name)) return
   const s = current()
   try {
     switch (name) {
@@ -410,5 +417,6 @@ document.addEventListener('dropdown', () => fit())
 document.addEventListener('animationend', (e) => { if (e.target.closest?.('.menu, .dd')) fit() })
 listen('shown', () => { menu = null; help = false; confirm = null; diag = null; copied = false; refresh() })
 listen('section', (target) => { if (target === 'help') { help = true; render() } })
+watchUpdates(() => render())
 onSnapshot(render)
 refresh()
