@@ -47,6 +47,9 @@ jobs:
             target: x86_64-unknown-linux-gnu
             bundles: appimage,deb,rpm
     runs-on: ${{ matrix.os }}
+    # The updater key lives in the release environment, which only v* tags may
+    # use. Manual test runs build without it and skip the signed update files.
+    environment: ${{ startsWith(github.ref, 'refs/tags/v') && 'release' || '' }}
     defaults:
       run:
         shell: bash
@@ -85,16 +88,21 @@ jobs:
         env:
           TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.PONTRA_UPDATER_KEY }}
           TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
-        run: pnpm exec tauri build --bundles ${{ matrix.bundles }}
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            pnpm exec tauri build --bundles ${{ matrix.bundles }}
+          else
+            pnpm exec tauri build --bundles ${{ matrix.bundles }} --config '{"bundle":{"createUpdaterArtifacts":false}}'
+          fi
 
       - name: Collect installers
         run: |
           mkdir out
           b=target/release/bundle
           if [ "$RUNNER_OS" = Windows ]; then
-            cp $b/nsis/*-setup.exe $b/nsis/*-setup.exe.sig out/
+            cp $b/nsis/*-setup.exe out/; cp $b/nsis/*-setup.exe.sig out/ 2>/dev/null || true
           else
-            cp $b/appimage/*.AppImage $b/appimage/*.AppImage.sig $b/deb/*.deb $b/rpm/*.rpm out/
+            cp $b/appimage/*.AppImage $b/deb/*.deb $b/rpm/*.rpm out/; cp $b/appimage/*.AppImage.sig out/ 2>/dev/null || true
           fi
           ls -l out
 
