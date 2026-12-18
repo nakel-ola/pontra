@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a website
+    url: https://pontra.dev/report
+    about: A website is misusing Pontra or people's AI. Reports go to a person for review.
+  - name: Security problem
+    url: https://github.com/nakel-ola/pontra/security/advisories/new
+    about: Please report security problems privately, not as an issue.
+  - name: Website owners — appeal a block
+    url: https://pontra.dev/appeal
+    about: Your website is on the block list and you think it shouldn't be.
