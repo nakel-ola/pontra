@@ -1,0 +1,41 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Pontra",
+  "version": "0.1.0",
+  "identifier": "dev.pontra.app",
+  "build": { "frontendDist": "ui" },
+  "app": {
+    "withGlobalTauri": true,
+    "macOSPrivateApi": true,
+    "windows": [
+      {
+        "label": "popover",
+        "title": "Pontra",
+        "url": "index.html?view=popover",
+        "width": 380,
+        "height": 520,
+        "visible": false,
+        "decorations": false,
+        "transparent": true,
+        "resizable": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "focus": true
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; script-src 'self'; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": ["icons/32x32.png", "icons/128x128.png", "icons/128x128@2x.png", "icons/icon.icns", "icons/icon.ico", "icons/icon.png"],
+    "category": "Productivity",
+    "shortDescription": "Use your own AI on any website",
+    "longDescription": "Pontra lets websites you approve run tasks on the Claude Code or Codex already on your computer.",
+    "macOS": { "minimumSystemVersion": "12.0" },
+    "linux": { "deb": { "depends": [] } }
+  }
+}

@@ -1,0 +1,109 @@
+//! Pontra's three windows: the tray popover, the centered onboarding window
+//! and Settings. All three load the same UI with a different `view`.
+
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri_plugin_positioner::{Position, WindowExt};
+
+pub const POPOVER: &str = "popover";
+pub const ONBOARDING: &str = "onboarding";
+pub const SETTINGS: &str = "settings";
+
+/// The popover hides when it loses focus, like a menu.
+pub fn setup_popover(app: &AppHandle) {
+    let Some(popover) = app.get_webview_window(POPOVER) else { return };
+    let window = popover.clone();
+    popover.on_window_event(move |event| {
+        if let WindowEvent::Focused(false) = event {
+            let _ = window.hide();
+        }
+    });
+}
+
+pub fn show_popover(app: &AppHandle) {
+    let Some(popover) = app.get_webview_window(POPOVER) else { return };
+    // Before the tray is clicked once, the positioner doesn't know where it is.
+    let position = if cfg!(target_os = "windows") { Position::TrayCenter } else { Position::TrayBottomCenter };
+    if popover.as_ref().window().move_window(position).is_err() {
+        let fallback = if cfg!(target_os = "windows") { Position::BottomRight } else { Position::TopRight };
+        let _ = popover.as_ref().window().move_window(fallback);
+    }
+    let _ = popover.show();
+    let _ = popover.set_focus();
+    let _ = popover.emit("shown", ());
+}
+
+pub fn toggle_popover(app: &AppHandle) {
+    match app.get_webview_window(POPOVER) {
+        Some(popover) if popover.is_visible().unwrap_or(false) => {
+            let _ = popover.hide();
+        }
+        _ => show_popover(app),
+    }
+}
+
+/// The Raycast-style window in the middle of the screen.
+pub fn open_onboarding(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window(ONBOARDING) {
+        let _ = window.show();
+        let _ = window.set_focus();
+        return;
+    }
+    let built = WebviewWindowBuilder::new(app, ONBOARDING, WebviewUrl::App("index.html?view=onboarding".into()))
+        .title("Welcome to Pontra")
+        .inner_size(720.0, 520.0)
+        .resizable(false)
+        .maximizable(false)
+        .minimizable(false)
+        .decorations(false)
+        .transparent(true)
+        .shadow(true)
+        .always_on_top(false)
+        .center()
+        .focused(true)
+        .build();
+    if let Err(error) = built {
+        tracing::error!("cannot open onboarding: {error}");
+    }
+}
+
+pub fn open_settings(app: &AppHandle, section: Option<&str>) {
+    if let Some(popover) = app.get_webview_window(POPOVER) {
+        let _ = popover.hide();
+    }
+    if let Some(window) = app.get_webview_window(SETTINGS) {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+        if let Some(section) = section {
+            let _ = window.emit("section", section);
+        }
+        return;
+    }
+    let url = match section {
+        Some(section) => format!("index.html?view=settings&section={section}"),
+        None => "index.html?view=settings".into(),
+    };
+    let builder = WebviewWindowBuilder::new(app, SETTINGS, WebviewUrl::App(url.into()))
+        .title("Pontra Settings")
+        .inner_size(820.0, 640.0)
+        .min_inner_size(720.0, 520.0)
+        .center()
+        .focused(true);
+    #[cfg(target_os = "macos")]
+    let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
+    match builder.build() {
+        Ok(window) => {
+            #[cfg(target_os = "macos")]
+            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+            let handle = app.clone();
+            window.on_window_event(move |event| {
+                if let WindowEvent::Destroyed = event {
+                    #[cfg(target_os = "macos")]
+                    let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                    let _ = &handle;
+                }
+            });
+        }
+        Err(error) => tracing::error!("cannot open settings: {error}"),
+    }
+}

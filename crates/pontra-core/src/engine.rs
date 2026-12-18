@@ -899,6 +899,7 @@ impl Pontra {
             if let Some(home) = account.home.filter(|h| h.starts_with(&self.0.data_dir)) {
                 let _ = std::fs::remove_dir_all(home);
             }
+            let _ = std::fs::remove_dir_all(self.0.data_dir.join("agents").join("codex").join(&account.id));
             affected
         };
         self.refresh_all_models();
