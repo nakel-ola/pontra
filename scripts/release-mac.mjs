@@ -3,6 +3,7 @@
 // notarizes it with Apple, and uploads it to the GitHub release for this version.
 //
 //   node scripts/release-mac.mjs            # pnpm release:mac
+//   node scripts/release-mac.mjs --no-build # reuse the last build, redo the rest
 //
 // Needs, on this Mac:
 //   - a "Developer ID Application" certificate in the keychain
@@ -34,6 +35,7 @@ const notaryKey = notary.keyPath.replace(/^~(?=\/)/, homedir())
 if (!existsSync(notaryKey)) throw new Error(`The notary key file ${notaryKey} is missing.`)
 const updaterKey = process.env.PONTRA_UPDATER_KEY ?? join(homedir(), 'Documents/Development/pontra-keys/updater.key')
 
+if (!process.argv.includes('--no-build')) {
 run(process.execPath, [join(root, 'scripts/build-adapter.mjs'), 'universal-apple-darwin'], { stdio: 'inherit' })
 console.log(`building Pontra ${version} for Mac, signed as ${identity[1]}…`)
 run('pnpm', ['exec', 'tauri', 'build', '--target', 'universal-apple-darwin', '--bundles', 'app,dmg'], {
@@ -50,6 +52,7 @@ run('pnpm', ['exec', 'tauri', 'build', '--target', 'universal-apple-darwin', '--
     TAURI_SIGNING_PRIVATE_KEY_PASSWORD: '',
   },
 })
+}
 
 // Give every file a name with the version and system in it.
 const bundle = join(root, 'target/universal-apple-darwin/release/bundle')
@@ -62,6 +65,13 @@ const files = [
   [join(bundle, 'macos/Pontra.app.tar.gz.sig'), `Pontra_${version}_universal.app.tar.gz.sig`],
 ]
 for (const [from, name] of files) copyFileSync(from, join(out, name))
+
+// Tauri notarizes the app inside; the DMG people download is signed and notarized too.
+const dmgOut = join(out, files[0][1])
+run('codesign', ['--force', '--sign', identity[1], '--timestamp', dmgOut], { stdio: 'inherit' })
+console.log('notarizing the DMG…')
+run('xcrun', ['notarytool', 'submit', dmgOut, '--key', notaryKey, '--key-id', notary.keyId, '--issuer', notary.issuer, '--wait'], { stdio: 'inherit' })
+run('xcrun', ['stapler', 'staple', dmgOut], { stdio: 'inherit' })
 
 // Check Apple accepted it before uploading.
 run('xcrun', ['stapler', 'validate', join(out, files[0][1])], { stdio: 'inherit' })
