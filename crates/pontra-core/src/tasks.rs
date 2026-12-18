@@ -215,7 +215,6 @@ impl Pontra {
             prompt: request.prompt,
             context: request.context,
             tools,
-            ask_before: site.ask_before,
             // A website without "Run tasks on its own" can only say that the
             // person started a task: its page sets `startedBy`. So the person
             // confirms in Pontra before the agent starts.
@@ -335,7 +334,6 @@ impl Pontra {
             task: job.task.clone(),
             origin: job.origin.clone(),
             display: job.display.clone(),
-            ask_before: job.ask_before,
             steps,
             pending,
             counter: Arc::new(FailureCounter { counts: Mutex::default(), failed: failed.clone(), give_up: give_up.clone() }),
@@ -547,7 +545,6 @@ struct Job {
     prompt: String,
     context: Option<Value>,
     tools: Vec<SiteTool>,
-    ask_before: bool,
     /// Wait for the person to allow the task in Pontra before it starts.
     confirm: bool,
     started_by: StartedBy,
@@ -761,7 +758,6 @@ struct PageRunner {
     task: String,
     origin: String,
     display: String,
-    ask_before: bool,
     steps: Arc<Mutex<Vec<Step>>>,
     pending: Arc<Mutex<HashMap<String, oneshot::Sender<(bool, Value, Option<String>)>>>>,
     /// Failed tries per tool, shared by every call in the task.
@@ -821,10 +817,22 @@ impl ToolRunner for PageRunner {
             steps.push(Step { tool: tool.name.clone(), status: "running".into() });
             steps.len() - 1
         };
+        // The site's settings are read on every call, not when the task
+        // started, so turning an ability off or turning on "Ask me before"
+        // applies to a task that is already running.
+        let (allowed, ask_before) = match self.pontra.store().data.sites.get(&self.origin) {
+            Some(site) => (site.allowed.contains(&tool.ability), site.ask_before),
+            None => (false, true),
+        };
+        if !allowed {
+            sink.set(index, "failed");
+            let reply = counter.refuse(&tool.name, "The person turned this ability off in Pontra. Do not try it again; tell them what you wanted to do.".into());
+            return Box::pin(async move { reply });
+        }
         let call_id = random_id();
         let (tx, rx) = oneshot::channel();
         self.pending.lock().expect("lock").insert(call_id.clone(), tx);
-        let approval = (self.ask_before && !tool.read_only).then(|| {
+        let approval = (ask_before && !tool.read_only).then(|| {
             sink.set(index, "waiting");
             self.pontra.ask_step(ToolApproval {
                 id: random_id(),
@@ -899,6 +907,56 @@ pub(crate) fn usable_site<'a>(data: &'a Data, origin: &str, now: u64) -> Result<
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn runner(pontra: &Pontra, origin: &str) -> PageRunner {
+        PageRunner {
+            pontra: pontra.clone(),
+            conn: 0,
+            task: "t".into(),
+            origin: origin.into(),
+            display: "fabrikam.com".into(),
+            steps: Arc::default(),
+            pending: Arc::default(),
+            counter: Arc::new(FailureCounter { counts: Mutex::default(), failed: Arc::default(), give_up: Arc::new(Notify::new()) }),
+        }
+    }
+
+    fn tool(ability: &str) -> SiteTool {
+        SiteTool { name: "send_email".into(), description: String::new(), input_schema: json!({}), ability: ability.into(), read_only: false }
+    }
+
+    #[tokio::test]
+    async fn settings_changed_during_a_task_apply_to_its_next_step() {
+        let dir = tempfile::tempdir().unwrap();
+        let pontra = Pontra::with_store(crate::store::Store::memory(), dir.path().to_path_buf(), "0.1.0").await.unwrap();
+        let origin = "https://fabrikam.com";
+        let site: crate::store::Site = serde_json::from_value(json!({
+            "origin": origin, "display": "fabrikam.com", "local": false, "appName": "Fabrikam",
+            "abilities": [], "reviewed": ["email"], "allowed": ["email"], "accountId": "", "model": "",
+            "tokenHash": "", "trust": "always", "connectedAt": 0,
+        }))
+        .unwrap();
+        pontra.store().data.sites.insert(origin.into(), site);
+        let runner = runner(&pontra, origin);
+
+        // "Ask me before" turned on mid-task: the next step waits for the person.
+        pontra.store().data.sites.get_mut(origin).unwrap().ask_before = true;
+        let step = tokio::spawn(runner.call(tool("email"), json!({})));
+        let approval = loop {
+            if let Some(a) = pontra.snapshot().approvals.pop() {
+                break a;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        };
+        pontra.answer_step(&approval.id, false);
+        assert!(step.await.unwrap().is_error);
+
+        // The ability turned off mid-task: the step is refused without reaching the page.
+        pontra.store().data.sites.get_mut(origin).unwrap().allowed.clear();
+        let reply = runner.call(tool("email"), json!({})).await;
+        assert!(reply.is_error && reply.text.contains("turned this ability off"));
+        assert_eq!(runner.steps.lock().unwrap().last().unwrap().status, "failed");
+    }
 
     #[test]
     fn sorts_failures() {
