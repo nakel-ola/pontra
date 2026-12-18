@@ -120,6 +120,33 @@ async fn rejecting_tells_the_website() {
 }
 
 #[tokio::test]
+async fn only_a_few_connection_requests_are_open_at_once() {
+    let (pontra, port) = start().await;
+    let mut sockets = vec![];
+    for n in 0..4 {
+        let mut ws = open(port, &format!("https://s{n}.contoso.com")).await;
+        send(&mut ws, hello(None)).await;
+        next(&mut ws, "welcome").await;
+        send(&mut ws, json!({ "t": "pair", "id": 1 })).await;
+        let reply = next(&mut ws, "reply").await;
+        assert_eq!(reply["error"]["code"].as_str(), if n < 3 { None } else { Some("busy") }, "request {n}");
+        sockets.push(ws);
+    }
+    assert_eq!(pontra.pair_requests().len(), 3);
+
+    // Asking again from the same website replaces its request, so it still works.
+    send(&mut sockets[0], json!({ "t": "pair", "id": 2 })).await;
+    assert!(next(&mut sockets[0], "reply").await["error"].is_null());
+
+    // Once the person turns one down, there's room again.
+    let first = pontra.pair_requests().into_iter().find(|p| p.origin == "https://s1.contoso.com").unwrap();
+    pontra.reject_pair(&first.id);
+    send(&mut sockets[3], json!({ "t": "pair", "id": 2 })).await;
+    assert!(next(&mut sockets[3], "reply").await["error"].is_null());
+    assert_eq!(pontra.pair_requests().len(), 3);
+}
+
+#[tokio::test]
 async fn local_websites_need_developer_mode() {
     let (pontra, port) = start().await;
     let mut ws = open(port, "http://localhost:3000").await;

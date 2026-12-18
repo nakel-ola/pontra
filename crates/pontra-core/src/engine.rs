@@ -21,6 +21,10 @@ use crate::util::{now_ms, pairing_code, random_id, random_token, sha256_hex};
 
 /// How long a pairing code stays valid.
 pub const PAIR_MS: u64 = 5 * 60 * 1000;
+/// The most connection requests open at once, from all websites together.
+/// Every subdomain is its own website, so the one-per-website rule alone
+/// lets a page flood the person with requests.
+pub const MAX_OPEN_PAIRS: usize = 3;
 
 #[derive(Debug, Clone, Serialize)]
 #[serde(rename_all = "camelCase", tag = "type")]
@@ -409,7 +413,8 @@ impl Pontra {
             }
         }
         if let Some(new_abilities) = update {
-            self.request_pair(conn, PairKind::Update, new_abilities);
+            // When too many requests are open, it asks again at its next hello.
+            let _ = self.request_pair(conn, PairKind::Update, new_abilities);
         }
         let state = self.state_of(conn);
         let (trust_until, allowed) = self.site_trust_allowed(site_key.as_deref());
@@ -445,7 +450,7 @@ impl Pontra {
         if self.conn_site(conn).is_some() {
             return Err(WireError::new("already_connected", "This website is already connected"));
         }
-        let id = self.request_pair(conn, PairKind::New, vec![]).ok_or_else(|| WireError::new("not_connected", "say hello first"))?;
+        let id = self.request_pair(conn, PairKind::New, vec![])?;
         let pair = lock(&self.0.pairs).get(&id).cloned().expect("just added");
         self.push_state(conn);
         Ok(json!({ "code": pair.code, "expiresAt": pair.expires_at }))
@@ -464,22 +469,18 @@ impl Pontra {
             return Err(WireError::new("not_connected", "Nothing to reconnect: connect from the start"));
         };
         lock(&self.0.conns).get_mut(&conn).map(|c| c.site = Some(site.origin.clone()));
-        self.request_pair(conn, PairKind::Reconnect, vec![]);
+        self.request_pair(conn, PairKind::Reconnect, vec![])?;
         self.push_state(conn);
         Ok(json!({}))
     }
 
-    fn request_pair(&self, conn: u64, kind: PairKind, new_abilities: Vec<String>) -> Option<String> {
+    fn request_pair(&self, conn: u64, kind: PairKind, new_abilities: Vec<String>) -> Result<String, WireError> {
         let (origin, app, abilities, wants_auto, old_pair) = {
             let conns = lock(&self.0.conns);
-            let c = conns.get(&conn)?;
-            (c.origin.clone(), c.app.clone()?, c.abilities.clone(), c.wants_auto, c.pair.clone())
+            let hello_first = || WireError::new("not_connected", "say hello first");
+            let c = conns.get(&conn).ok_or_else(hello_first)?;
+            (c.origin.clone(), c.app.clone().ok_or_else(hello_first)?, c.abilities.clone(), c.wants_auto, c.pair.clone())
         };
-        if let Some(old) = old_pair {
-            lock(&self.0.pairs).remove(&old);
-        }
-        // One open request per website: a second tab replaces the first.
-        lock(&self.0.pairs).retain(|_, p| p.origin != origin.value || p.kind != kind);
         let id = random_id();
         let now = now_ms();
         let request = PairRequest {
@@ -497,11 +498,22 @@ impl Pontra {
             expires_at: now + PAIR_MS,
             viewing: false,
         };
-        lock(&self.0.pairs).insert(id.clone(), request);
+        {
+            let mut pairs = lock(&self.0.pairs);
+            if let Some(old) = old_pair {
+                pairs.remove(&old);
+            }
+            // One open request per website: a second tab replaces the first.
+            pairs.retain(|_, p| p.origin != origin.value || p.kind != kind);
+            if pairs.len() >= MAX_OPEN_PAIRS {
+                return Err(WireError::new("busy", "Pontra has other connection requests open. Try again in a few minutes."));
+            }
+            pairs.insert(id.clone(), request);
+        }
         lock(&self.0.conns).get_mut(&conn).map(|c| c.pair = Some(id.clone()));
         self.emit(UiEvent::PairRequested { id: id.clone() });
         self.changed();
-        Some(id)
+        Ok(id)
     }
 
     pub(crate) fn cancel_pair(&self, conn: u64) {
