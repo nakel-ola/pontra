@@ -7,9 +7,14 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "sideEffects": false,
   "peerDependencies": {
     "@pontra/web": "^0.1.0",
@@ -22,5 +27,12 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.json"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nakel-ola/pontra.git",
+    "directory": "packages/react"
+  },
+  "homepage": "https://pontra.dev/docs",
+  "bugs": "https://github.com/nakel-ola/pontra/issues"
 }

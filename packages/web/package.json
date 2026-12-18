@@ -7,13 +7,31 @@
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
-  "files": ["dist"],
+  "files": [
+    "dist"
+  ],
   "sideEffects": false,
-  "keywords": ["ai", "claude", "codex", "byok", "local"],
+  "keywords": [
+    "ai",
+    "claude",
+    "codex",
+    "byok",
+    "local"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "node --test test/*.test.mjs"
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/nakel-ola/pontra.git",
+    "directory": "packages/web"
+  },
+  "homepage": "https://pontra.dev/docs",
+  "bugs": "https://github.com/nakel-ola/pontra/issues"
 }

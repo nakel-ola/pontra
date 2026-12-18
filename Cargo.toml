@@ -5,8 +5,9 @@ members = ["crates/pontra-core", "crates/pontra-cli", "crates/pontra-app"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
+repository = "https://github.com/nakel-ola/pontra"
 
 [workspace.dependencies]
 anyhow = "1.0"
