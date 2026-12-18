@@ -322,3 +322,5 @@ svg .grow { transform-box: fill-box; transform-origin: bottom; animation: growY 
 .view-popover { padding: 10px 20px 30px; }
 .pop { box-shadow: 0 12px 24px -6px rgba(24, 32, 44, .22), 0 2px 6px rgba(24, 32, 44, .08); }
 :root[data-theme="dark"] .pop { box-shadow: 0 12px 24px -6px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .3); }
+.alogo { display: inline-flex; align-items: center; justify-content: center; flex: none; border-radius: 50%; background: var(--card); border: 1px solid var(--line-2); color: var(--ink); }
+.pick:has(.alogo) { padding-left: 5px; }

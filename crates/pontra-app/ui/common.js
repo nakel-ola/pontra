@@ -94,7 +94,7 @@ export const ghost = (label, attrs = '') => `<button class="btn gp" ${attrs}>${l
 export const pick = (inner, select) => `<span class="pick">${inner}${icon.chevron()}${select}</span>`
 
 /** The account a site (or anything with accountId) uses, with a readable name. */
-export const accountName = (a) => (a ? `${toolShort(a.tool)} · ${a.label}` : 'No account')
+export const accountName = (a) => (!a ? 'No account' : a.label.trim().toLowerCase() === toolShort(a.tool).toLowerCase() ? toolShort(a.tool) : `${toolShort(a.tool)} · ${a.label}`)
 
 // ----- icons ------------------------------------------------------------------
 
@@ -128,6 +128,8 @@ export const icon = {
   warn: (size = 22) => s('<path d="M12 3l10 18H2z"/><path d="M12 10v5M12 18h.01"/>', size),
 }
 export const toolIcon = (tool, size) => (tool === 'codex' ? icon.codex(size) : icon.claude(size))
+/** An account shown by its tool's logo, in a small round tile. */
+export const accountLogo = (a, size = 18) => `<span class="alogo" style="width:${size}px;height:${size}px">${toolIcon(a.tool, Math.round(size * 0.66))}</span>`
 
 // ----- illustrations ---------------------------------------------------------------
 
@@ -207,7 +209,7 @@ export function pairSentence(pair) {
 function accountPick(c, accounts) {
   const a = accounts.find((x) => x.id === c.accountId)
   const select = `<select data-pair="account" aria-label="Account for this website">${accounts.map((x) => `<option value="${esc(x.id)}" ${x.id === c.accountId ? 'selected' : ''}>${esc(accountName(x))}</option>`).join('')}</select>`
-  return pick(`${a ? accountAvatar(a, 'xs') : ''}<span>${esc(a ? accountName(a) : 'No account yet')}</span>`, select)
+  return pick(`${a ? accountLogo(a) : ''}<span>${esc(a ? accountName(a) : 'No account yet')}</span>`, select)
 }
 function budgetPick(c) {
   return pick(`<span>${tokens(c.budgetPerHour)} tokens an hour</span>`, `<select data-pair="budget" aria-label="Hourly token limit">${BUDGETS.map((b) => `<option value="${b}" ${b === c.budgetPerHour ? 'selected' : ''}>${tokens(b)} tokens an hour</option>`).join('')}</select>`)

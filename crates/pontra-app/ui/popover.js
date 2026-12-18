@@ -1,7 +1,7 @@
 // The tray popover, screen by screen as on the canvas: what is happening now,
 // and the websites you use.
 import {
-  invoke, listen, onSnapshot, current, refresh, esc, tokens, mmss, clock, icon, art, accountAvatar, accountName,
+  invoke, listen, onSnapshot, current, refresh, esc, tokens, mmss, clock, icon, art, accountLogo, accountName,
   codeDigits, pairTitle, pairLead, pairControls, pairSentence, wirePairControls, approve, computerWord, toolName,
   pri, ghost,
 } from './common.js'
@@ -39,7 +39,7 @@ function siteRows(s) {
       return `<div class="site">
         <span class="dot ${status}" title="${x.online ? 'Open in your browser' : 'Not open right now'}"></span>
         <span class="grow ellipsis" style="font-size:13px">${esc(x.display)}${x.blocked ? ' <span class="tiny bad">blocked</span>' : x.expiredNow ? ' <span class="tiny">trust ended</span>' : ''}</span>
-        <button class="chip" data-act="menu" data-origin="${esc(x.origin)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Account: ${esc(acc?.label ?? 'none')}">${acc ? accountAvatar(acc, 'xs') : ''}${esc(acc?.label ?? 'Pick')}${icon.chevron()}</button>
+        <button class="chip" data-act="menu" data-origin="${esc(x.origin)}" aria-haspopup="menu" aria-expanded="${open}" aria-label="Account: ${esc(acc?.label ?? 'none')}">${acc ? accountLogo(acc) : ''}${esc(acc?.label ?? 'Pick')}${icon.chevron()}</button>
         <button class="link" data-act="ask-disconnect" data-origin="${esc(x.origin)}">Disconnect</button>
         ${open ? accountMenu(x, s) : ''}
       </div>`
@@ -60,7 +60,7 @@ function sitesBox(s, folded) {
 function accountMenu(site, s) {
   const items = s.accounts
     .map((a) => `<button role="menuitemradio" aria-checked="${a.id === site.accountId}" class="${a.id === site.accountId ? 'on' : ''}" data-act="pick-account" data-origin="${esc(site.origin)}" data-id="${esc(a.id)}" ${a.signedIn ? '' : 'disabled'}>
-        ${accountAvatar(a)}<span class="grow"><div style="font-weight:600">${esc(accountName(a))}</div><div class="tiny">${a.signedIn ? `${esc(a.email ? `${a.email} · ` : '')}${tokens(a.tokensWeek)} this week${a.limited ? ' · at its limit' : ''}` : 'Signed out'}</div></span>${a.id === site.accountId ? `<span style="color:var(--teal-ink)">${icon.check()}</span>` : ''}</button>`)
+        ${accountLogo(a, 28)}<span class="grow"><div style="font-weight:600">${esc(accountName(a))}</div><div class="tiny">${a.signedIn ? `${esc(a.email ? `${a.email} · ` : '')}${tokens(a.tokensWeek)} this week${a.limited ? ' · at its limit' : ''}` : 'Signed out'}</div></span>${a.id === site.accountId ? `<span style="color:var(--teal-ink)">${icon.check()}</span>` : ''}</button>`)
     .join('')
   return `<div class="menu" role="menu" style="top:34px;right:0">
     <div class="mh">${esc(site.display)} uses</div>${items}<hr>
