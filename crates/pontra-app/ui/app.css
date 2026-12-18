@@ -318,3 +318,7 @@ svg .grow { transform-box: fill-box; transform-origin: bottom; animation: growY 
 .bar .btn.pri { grid-template-columns: 32px 1fr 2px; min-width: 196px; }
 .bar .btn.pri .lbl { overflow: visible; }
 .ob-main.tight { gap: 10px; padding-top: 28px; }
+/* Room for the card's shadow to fade out inside the transparent window. */
+.view-popover { padding: 10px 20px 30px; }
+.pop { box-shadow: 0 12px 24px -6px rgba(24, 32, 44, .22), 0 2px 6px rgba(24, 32, 44, .08); }
+:root[data-theme="dark"] .pop { box-shadow: 0 12px 24px -6px rgba(0, 0, 0, .55), 0 2px 6px rgba(0, 0, 0, .3); }

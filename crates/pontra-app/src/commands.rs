@@ -181,7 +181,7 @@ pub fn close_window(window: tauri::WebviewWindow) {
 pub fn resize_popover(app: AppHandle, height: f64) {
     if let Some(popover) = app.get_webview_window(POPOVER) {
         let height = height.clamp(120.0, 720.0);
-        let _ = popover.set_size(tauri::LogicalSize::new(380.0, height));
+        let _ = popover.set_size(tauri::LogicalSize::new(404.0, height));
     }
 }
 

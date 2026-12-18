@@ -315,7 +315,7 @@ function fit() {
     const pop = root.querySelector('.pop')
     if (!pop) return
     const menuEl = root.querySelector('.menu')
-    let h = pop.getBoundingClientRect().height + 16
+    let h = pop.getBoundingClientRect().height + 40
     if (menuEl) h = Math.max(h, menuEl.getBoundingClientRect().bottom + 12)
     invoke('resize_popover', { height: Math.ceil(h) })
   })
