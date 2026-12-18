@@ -412,12 +412,9 @@ impl Pontra {
             Ok(outcome) => {
                 let used = outcome.usage.map(|u| if u.total_tokens > 0 { u.total_tokens } else { u.input_tokens + u.output_tokens }).unwrap_or(0);
                 *tokens.lock().expect("lock") = used;
-                if outcome.stop_reason == "end_turn"
-                    && let Failure::Limit { resets_at } = classify("", &text)
-                    && text.len() < 400
-                {
-                    return Err(Failure::Limit { resets_at });
-                }
+                // A real limit arrives as the agent's error, handled below. The
+                // reply text is not read for one: the website steers what the
+                // model writes, so it could mark the account limited.
                 Ok(Done { text, tokens: used, model: current_model.unwrap_or_else(|| model.to_owned()) })
             }
             Err(error) => Err(match {
@@ -673,14 +670,31 @@ fn classify(message: &str, extra: &str) -> Failure {
 
 /// When a limit resets: an epoch after `|` (Claude's old format), a time after
 /// "resets" ("resets 3pm", "resets at 15:00"), or an hour from now.
+/// The longest a limit is believed: no plan's window is longer than a week,
+/// so a reset time further out is read as a week from now.
+const MAX_LIMIT_MS: u64 = 7 * 24 * crate::store::HOUR_MS;
+
 fn parse_reset(text: &str, now: u64) -> u64 {
+    read_reset(text, now).clamp(now, now + MAX_LIMIT_MS)
+}
+
+fn read_reset(text: &str, now: u64) -> u64 {
     if let Some((_, after)) = text.split_once('|') {
         let digits: String = after.chars().take_while(|c| c.is_ascii_digit()).collect();
         if let Ok(secs) = digits.parse::<u64>()
             && secs > 1_600_000_000
+            && let Some(ms) = secs.checked_mul(1000)
         {
-            return secs * 1000;
+            return ms;
         }
+    }
+    // The adapter's quota error names it as RFC 3339: "resetsAt":"2026-12-19T15:00:00Z".
+    if let Some((_, after)) = text.split_once("\"resetsAt\":\"")
+        && let Some((stamp, _)) = after.split_once('"')
+        && let Ok(at) = chrono::DateTime::parse_from_rfc3339(stamp)
+        && let Ok(ms) = u64::try_from(at.timestamp_millis())
+    {
+        return ms;
     }
     let lower = text.to_ascii_lowercase();
     if let Some(idx) = lower.find("reset") {
@@ -960,7 +974,8 @@ mod tests {
 
     #[test]
     fn sorts_failures() {
-        assert!(matches!(classify("Claude AI usage limit reached|1900000000", ""), Failure::Limit { resets_at: 1_900_000_000_000 }));
+        let soon = now_ms() / 1000 + 3600;
+        assert!(matches!(classify(&format!("Claude AI usage limit reached|{soon}"), ""), Failure::Limit { resets_at } if resets_at == soon * 1000));
         assert!(matches!(classify("You've hit your limit · resets 3pm", ""), Failure::Limit { .. }));
         assert!(matches!(classify("Invalid API key · Please run /login", ""), Failure::Unavailable(_)));
         assert!(matches!(classify("something else", ""), Failure::Other(_)));
@@ -974,6 +989,22 @@ mod tests {
         let at = parse_reset("resets at 15:30", now);
         assert!(at > now && at <= now + 24 * crate::store::HOUR_MS);
         assert_eq!(parse_reset("no time here", now), now + crate::store::HOUR_MS);
+    }
+
+    #[test]
+    fn limits_last_a_week_at_most() {
+        let now = now_ms();
+        let week = 7 * 24 * crate::store::HOUR_MS;
+        // The year 2100, or any time further than a week: a week from now.
+        assert_eq!(parse_reset("usage limit reached|4102444800", now), now + week);
+        assert_eq!(parse_reset("usage limit reached|18446744073709551", now), now + week);
+        // Too big to turn into milliseconds, or to read at all: the usual hour.
+        assert_eq!(parse_reset("usage limit reached|18446744073709552", now), now + crate::store::HOUR_MS);
+        assert_eq!(parse_reset("usage limit reached|99999999999999999999", now), now + crate::store::HOUR_MS);
+        // A time already past counts as now.
+        assert_eq!(parse_reset("usage limit reached|1700000000", now), now);
+        let soon = chrono::DateTime::from_timestamp_millis((now + 2 * crate::store::HOUR_MS) as i64).unwrap().to_rfc3339();
+        assert_eq!(parse_reset(&format!(r#"Quota exceeded {{"resetsAt":"{soon}","errorKind":"rate_limit"}}"#), now), now + 2 * crate::store::HOUR_MS);
     }
 
     #[test]
