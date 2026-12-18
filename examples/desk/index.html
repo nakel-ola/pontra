@@ -46,19 +46,46 @@
   .steps li.failed::before { content: "✕ "; color: var(--bad); }
   .banner { font-size: 13px; padding: 10px 12px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); }
   .muted { color: var(--ink-3); font-size: 12px; }
-  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .guide { max-width: 1080px; margin: 20px auto 0; padding: 0 24px; }
+  .guide-lead { margin: 0 0 12px; color: var(--ink-2); }
+  .guide-steps { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+  .guide-steps li { display: flex; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); color: var(--ink-3); font-size: 13px; }
+  .guide-steps li b { display: block; color: var(--ink-2); font-size: 14px; }
+  .guide-steps .n { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 600; background: var(--bg); color: var(--ink-3); }
+  .guide-steps li.now { border-color: var(--teal); color: var(--ink-2); box-shadow: 0 0 0 3px var(--teal-soft); }
+  .guide-steps li.now b { color: var(--ink); }
+  .guide-steps li.now .n { background: var(--teal); color: #fff; }
+  .guide-steps li.done .n { background: var(--teal-soft); color: var(--teal); }
+  .guide-steps li.done .n::before { content: "✓"; }
+  .guide-steps li.done .n { font-size: 0; }
+  .guide-steps li.done .n::before { font-size: 12px; }
+  .said { margin: 0; padding: 10px 12px; border-left: 3px solid var(--teal); background: var(--bg); border-radius: 0 8px 8px 0; font-size: 13px; color: var(--ink-2); white-space: pre-wrap; }
+  .lbl { font-size: 12px; color: var(--ink-3); margin: 0 0 -8px; }
+  textarea.fresh { animation: fresh 2.4s ease-out; }
+  @keyframes fresh { 0%, 30% { border-color: var(--teal); box-shadow: 0 0 0 4px var(--teal-soft); } 100% { box-shadow: none; } }
+  .spin { width: 12px; height: 12px; border: 2px solid var(--teal-soft); border-top-color: var(--teal); border-radius: 50%; animation: spin .8s linear infinite; display: inline-block; }
+  @keyframes spin { to { transform: rotate(360deg) } }
+  @media (max-width: 820px) { main, .guide-steps { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
 <header>
   <b>Fabrikam Desk</b><span class="crumb">/ Inbox / #4821</span>
 </header>
+<div class="guide">
+  <p class="guide-lead"><b>What is this?</b> A pretend customer-support website. It shows how any website can use <b>your own Claude</b> on your computer, through the Pontra app.</p>
+  <ol class="guide-steps" id="guide">
+    <li data-g="connect"><span class="n">1</span><span><b>Connect</b>Click “Connect Pontra” on the right.</span></li>
+    <li data-g="approve"><span class="n">2</span><span><b>Approve</b>Pontra opens. Check the code matches, then Approve.</span></li>
+    <li data-g="draft"><span class="n">3</span><span><b>Ask Claude</b>Click “Write a reply for me”. Claude reads the customer's message and writes a reply in the box.</span></li>
+  </ol>
+</div>
 <main>
   <section class="card ticket">
     <h1>Order arrived a week late</h1>
     <div class="meta">Dana Whitfield · dana@example.com · Order A-1009 · 2 hours ago</div>
     <div class="message">Hi, my order #A-1009 was supposed to arrive last Monday and only came today. I needed it for a birthday. Is there anything you can do?</div>
-    <label class="small" for="reply">Your reply</label>
+    <label class="small" for="reply">Your reply to Dana</label>
     <textarea id="reply" placeholder="Write a reply…"></textarea>
     <div class="row">
       <button class="primary" id="send" type="button">Send reply</button>
@@ -89,6 +116,9 @@ let task = null
 let steps = []
 let error = ''
 let models = []
+let finished = null // what Claude said when it finished
+
+const STEP_NAMES = { get_ticket: 'Read the customer\'s message', write_draft: 'Wrote a reply in the box', apply_credit: 'Added store credit' }
 
 const tools = [
   tool({
@@ -123,31 +153,52 @@ function render() {
   const head = (dot, text) => `<h2><span class="dot ${dot}"></span>${text}</h2>`
   let html = ''
   if (s === 'not-installed') {
-    html = head('', 'AI drafts') + `<p class="note">Draft replies with your own Claude or Codex. Install Pontra, the free desktop app that connects websites to your AI.</p>
+    html = head('', 'Let Claude help you reply') + `<p class="note">Write replies with your own Claude or Codex. Install Pontra, the free desktop app that connects websites to your AI.</p>
       <div class="row"><a href="https://pontra.dev/download" target="_blank" rel="noopener"><button class="primary" type="button">Get Pontra</button></a><button id="retry" type="button">I installed it</button></div>`
   } else if (s === 'browser-blocked') {
     html = head('warn', 'Your browser blocked Pontra') + `<p class="note">Allow this site to reach apps on your computer (site settings → Local network access), then try again.</p><div class="row"><button id="retry" type="button">Try again</button></div>`
   } else if (s === 'pairing' || s === 'awaiting-approval') {
-    html = head('warn', s === 'pairing' ? 'Check Pontra' : 'Approve in Pontra') + `<p class="note">Pontra is asking you to connect Fabrikam Desk. Check the code matches:</p>
+    html = head('warn', 'Now approve in Pontra') + `<p class="note">Pontra just opened near the top of your screen. Check it shows this same code, then click <b>Approve</b>:</p>
       <div class="code">${pairing?.code ?? '······'}</div><div class="row"><button id="cancel" type="button">Cancel</button></div>`
   } else if (s === 'connected' || s === 'running' || s === 'limit') {
     const options = models.map((m) => `<option value="${m.account}|${m.model}" ${m.selected ? 'selected' : ''}>${m.account} · ${m.label}</option>`).join('')
-    html = head('on', 'AI drafts · your AI') + `<select id="model" aria-label="Model" ${s === 'running' ? 'disabled' : ''}>${options}</select>
-      <div class="row">${s === 'running' ? '<button id="stop" type="button">Stop</button><span class="muted">Writing…</span>' : '<button class="primary" id="draft" type="button">Draft a reply</button>'}</div>
-      ${steps.length ? `<ul class="steps">${steps.map((x) => `<li class="${x.status}">${x.tool.replaceAll('_', ' ')}</li>`).join('')}</ul>` : ''}
-      ${s === 'limit' ? '<div class="banner">Your AI plan hit its limit. Try another account above, or wait for it to reset.</div>' : ''}
-      <p class="muted">Runs on your own Claude or Codex plan through Pontra. <a href="#" id="disconnect">Disconnect</a></p>`
+    const stepList = steps.length ? `<ul class="steps">${steps.map((x) => `<li class="${x.status}">${STEP_NAMES[x.tool] ?? x.tool.replaceAll('_', ' ')}</li>`).join('')}</ul>` : ''
+    if (s === 'running') {
+      html = head('on', 'Claude is working') + `<p class="note"><span class="spin"></span>&nbsp; Reading Dana's message and writing a reply. This takes about 10 seconds.</p>${stepList}
+        <div class="row"><button id="stop" type="button">Stop</button></div>`
+    } else {
+      html = head('on', finished ? 'Done' : 'Connected to your Claude')
+      if (finished) {
+        html += `<p class="note"><b>Claude wrote a reply in the box on the left.</b> Read it, change anything you like, then press Send.</p>${stepList}
+          ${finished.text ? `<p class="lbl">Claude's note to you</p><p class="said">${escapeHtml(finished.text)}</p>` : ''}`
+      } else {
+        html += `<p class="note">Claude can now help on this website. Try it: ask Claude to answer Dana.</p>`
+      }
+      html += `<div class="row"><button class="primary" id="draft" type="button">${finished ? 'Write another reply' : 'Write a reply for me'}</button></div>
+        <p class="lbl">Which AI to use</p><select id="model" aria-label="Which AI to use">${options}</select>
+        ${s === 'limit' ? '<div class="banner">Your AI plan hit its limit. Pick another account above, or wait for it to reset.</div>' : ''}
+        <p class="muted">This uses your own Claude or Codex plan. Nothing is paid by this website. <a href="#" id="disconnect">Disconnect</a></p>`
+    }
   } else if (s === 'offline') {
     html = head('warn', 'Pontra is not running') + `<p class="note">${pontra.reason === 'paused' ? 'Pontra is paused. Resume it from the menu bar.' : 'Open Pontra on your computer and this reconnects by itself.'}</p>`
   } else if (s === 'revoked' && pontra.reason === 'expired') {
     html = head('warn', 'Trust ran out') + `<p class="note">You chose to trust Fabrikam Desk for a while. Approve once in Pontra to keep going. No new code.</p><div class="row"><button class="primary" id="reconnect" type="button">Reconnect</button></div>`
   } else {
-    html = head('', 'AI drafts') + `<p class="note">Draft replies with your own Claude or Codex, through the Pontra app on your computer. Your browser may ask to let this site reach apps on your device.</p>
-      <div class="row"><button class="primary" id="connect" type="button">Connect Pontra</button></div>`
+    html = head('', 'Let Claude help you reply') + `<p class="note">This website can use the Claude on your computer to write replies for you. First, connect it to Pontra.</p>
+      <div class="row"><button class="primary" id="connect" type="button">Connect Pontra</button></div>
+      <p class="muted">Your browser may ask to let this website talk to apps on your computer. Say Allow.</p>`
   }
   if (error) html += `<p class="muted" style="color:var(--bad)">${error}</p>`
   ai.innerHTML = html
+  const stage = s === 'connected' || s === 'running' || s === 'limit' ? 'draft' : s === 'pairing' || s === 'awaiting-approval' ? 'approve' : 'connect'
+  const order = ['connect', 'approve', 'draft']
+  document.querySelectorAll('#guide li').forEach((li) => {
+    const i = order.indexOf(li.dataset.g), now = order.indexOf(stage)
+    li.className = i < now || (i === now && stage === 'draft' && finished) ? 'done' : i === now ? 'now' : ''
+  })
 }
+
+function escapeHtml(t) { return String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]) }
 
 async function connect() {
   error = ''
@@ -165,6 +216,7 @@ async function connect() {
 async function draft() {
   error = ''
   steps = []
+  finished = null
   reply.value = ''
   task = pontra.run({
     prompt: 'Read the open ticket and write a short, warm reply apologising for the delay. Put it in the reply box with write_draft. If you can add store credit, offer $10 and apply it.',
@@ -180,9 +232,10 @@ async function draft() {
         render()
       }
     }
-    await task.result
+    finished = await task.result
+    reply.classList.remove('fresh'); void reply.offsetWidth; reply.classList.add('fresh')
   } catch (e) {
-    error = e.code === 'stopped' ? '' : `Couldn't draft: ${e.code === 'limit' ? 'your plan hit its limit' : e.message}`
+    error = e.code === 'stopped' ? '' : `Claude couldn't write a reply: ${e.code === 'limit' ? 'your plan hit its limit' : e.message}`
   }
   task = null
   render()
