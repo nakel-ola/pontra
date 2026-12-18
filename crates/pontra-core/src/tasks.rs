@@ -556,6 +556,8 @@ struct Done {
 }
 
 /// A running agent: Claude Code over ACP, or Codex through its CLI.
+// One per running task, so the size difference between the two doesn't matter.
+#[allow(clippy::large_enum_variant)]
 enum Session {
     Acp(AgentSession),
     Codex(CodexSession),
