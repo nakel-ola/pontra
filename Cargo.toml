@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/pontra-core", "crates/pontra-cli", "crates/pontra-app"]
+members = ["crates/pontra-core", "crates/pontra-cli", "crates/pontra-app", "crates/pontra-server"]
 
 [workspace.package]
 version = "0.1.0"

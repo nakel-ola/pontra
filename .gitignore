@@ -6,3 +6,6 @@ crates/pontra-app/gen
 *.log
 packages/*/dist
 crates/pontra-app/binaries
+*.db
+*.db-wal
+*.db-shm
