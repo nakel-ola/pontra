@@ -99,7 +99,13 @@ impl AgentSession {
             .context("session/new returned no sessionId")?
             .to_owned();
         let models = read_models(&session);
-        let mut current_model = session.pointer("/models/currentModelId").and_then(Value::as_str).map(str::to_owned);
+        let model_option = model_config_option(&session);
+        let mut current_model = model_option
+            .as_ref()
+            .and_then(|o| o.get("currentValue"))
+            .or_else(|| session.pointer("/models/currentModelId"))
+            .and_then(Value::as_str)
+            .map(str::to_owned);
 
         let (events_tx, events) = mpsc::unbounded_channel();
         tokio::spawn(dispatch(conn.clone(), incoming, events_tx));
@@ -107,9 +113,16 @@ impl AgentSession {
         if let Some(wanted) = pick_model(&models, options.model)
             && current_model.as_deref() != Some(wanted.as_str())
         {
-            let set = conn
-                .request("session/set_model", json!({ "sessionId": session_id, "modelId": wanted }))
-                .await;
+            // Newer adapters pick the model through a config option; older ones
+            // through the unstable `session/set_model`.
+            let set = match &model_option {
+                Some(option) => {
+                    let config_id = option.get("id").and_then(Value::as_str).unwrap_or("model");
+                    conn.request("session/set_config_option", json!({ "sessionId": session_id, "configId": config_id, "value": wanted }))
+                        .await
+                }
+                None => conn.request("session/set_model", json!({ "sessionId": session_id, "modelId": wanted })).await,
+            };
             match set {
                 Ok(_) => current_model = Some(wanted),
                 Err(error) => tracing::warn!("cannot pick model {wanted}: {error}"),
@@ -178,7 +191,35 @@ fn pick_model(models: &[ModelInfo], wanted: &str) -> Option<String> {
         .map(|m| m.id.clone())
 }
 
+/// The session's model option (`configOptions` entry with category "model").
+fn model_config_option(session: &Value) -> Option<Value> {
+    session
+        .get("configOptions")?
+        .as_array()?
+        .iter()
+        .find(|o| o.get("category").and_then(Value::as_str) == Some("model") || o.get("id").and_then(Value::as_str) == Some("model"))
+        .cloned()
+}
+
 fn read_models(session: &Value) -> Vec<ModelInfo> {
+    if let Some(option) = model_config_option(session) {
+        let list: Vec<ModelInfo> = option
+            .get("options")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+            .filter_map(|m| {
+                Some(ModelInfo {
+                    id: m.get("value")?.as_str()?.to_owned(),
+                    label: m.get("name").and_then(Value::as_str).unwrap_or_default().to_owned(),
+                    note: m.get("description").and_then(Value::as_str).map(str::to_owned),
+                })
+            })
+            .collect();
+        if !list.is_empty() {
+            return list;
+        }
+    }
     session
         .pointer("/models/availableModels")
         .and_then(Value::as_array)
