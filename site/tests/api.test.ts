@@ -89,6 +89,17 @@ describe('checks', () => {
     for (const a of ['10.0.0.1', '127.0.0.1', '192.168.1.1', '169.254.169.254', '100.64.0.1', '::1', 'fd00::1', '::ffff:127.0.0.1', 'nonsense']) expect(isPublic(a), a).toBe(false)
     expect(isPublic('1.1.1.1')).toBe(true)
   })
+
+  it('judges IPv6 addresses that carry an IPv4 address by that address', () => {
+    const refused = [
+      '::ffff:7f00:1', '::ffff:10.0.0.1', '::127.0.0.1', '::a00:1', '::',
+      '64:ff9b::10.0.0.1', '64:ff9b::a9fe:a9fe', '64:ff9b::7f00:1', '64:ff9b:1::1',
+      '2002:a00:1::', '2002:c0a8:101::1', '2002:7f00:1::1',
+      '2001:0:4136:e378:8000:63bf:3fff:fdd2', '2001:db8::1', 'fe80::1', 'fec0::1', 'ff02::1', '100::1',
+    ]
+    for (const a of refused) expect(isPublic(a), a).toBe(false)
+    for (const a of ['64:ff9b::1.1.1.1', '2002:101:101::1', '::ffff:1.1.1.1', '2606:4700:4700::1111', '2a00:1450:4001:80b::200e']) expect(isPublic(a), a).toBe(true)
+  })
 })
 
 describe('the whole journey', () => {

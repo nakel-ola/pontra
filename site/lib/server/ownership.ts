@@ -95,10 +95,42 @@ export function isPublic(ip: string): boolean {
     )
   }
   if (isIP(ip) === 6) {
-    const lower = ip.toLowerCase()
-    const mapped = lower.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/)
-    if (mapped) return isPublic(mapped[1])
-    return !(lower === '::1' || lower === '::' || /^f[cd]/.test(lower) || /^fe[89ab]/.test(lower) || lower.startsWith('ff') || lower.startsWith('2001:db8'))
+    const w = ipv6Words(ip)
+    if (!w) return false
+    const v4 = (hi: number, lo: number) => `${hi >> 8}.${hi & 255}.${lo >> 8}.${lo & 255}`
+    const zeros = (n: number) => w.slice(0, n).every((x) => x === 0)
+    // Forms that carry an IPv4 address are judged by that address:
+    // ::ffff:a.b.c.d (mapped), ::a.b.c.d (compatible, which takes in :: and ::1),
+    // 64:ff9b::a.b.c.d (NAT64) and 2002:aabb:ccdd:: (6to4).
+    if (zeros(5) && w[5] === 0xffff) return isPublic(v4(w[6], w[7]))
+    if (zeros(6)) return isPublic(v4(w[6], w[7]))
+    if (w[0] === 0x64 && w[1] === 0xff9b && w.slice(2, 6).every((x) => x === 0)) return isPublic(v4(w[6], w[7]))
+    if (w[0] === 0x2002) return isPublic(v4(w[1], w[2]))
+    // Everything else outside global unicast (2000::/3) is local, special or
+    // unassigned, local-use NAT64 (64:ff9b:1::/48) included. Inside it, Teredo
+    // (2001::/32) hides its IPv4 address and 2001:db8::/32 is for documentation.
+    if ((w[0] & 0xe000) !== 0x2000) return false
+    if (w[0] === 0x2001 && (w[1] === 0 || w[1] === 0xdb8)) return false
+    return true
   }
   return false
+}
+
+/** The eight 16-bit words of an IPv6 address, or null. */
+function ipv6Words(ip: string): number[] | null {
+  let text = ip.toLowerCase().split('%')[0]
+  const dotted = text.match(/^(.*:)(\d+\.\d+\.\d+\.\d+)$/)
+  if (dotted) {
+    const [a, b, c, d] = dotted[2].split('.').map(Number)
+    text = `${dotted[1]}${((a << 8) | b).toString(16)}:${((c << 8) | d).toString(16)}`
+  }
+  const halves = text.split('::')
+  if (halves.length > 2) return null
+  const part = (s: string) => (s === '' ? [] : s.split(':').map((h) => parseInt(h, 16)))
+  const head = part(halves[0])
+  const tail = halves.length === 2 ? part(halves[1]) : []
+  const fill = 8 - head.length - tail.length
+  if (halves.length === 1 ? fill !== 0 : fill < 1) return null
+  const words = [...head, ...Array(halves.length === 2 ? fill : 0).fill(0), ...tail]
+  return words.length === 8 && words.every((x) => Number.isInteger(x) && x >= 0 && x <= 0xffff) ? words : null
 }
