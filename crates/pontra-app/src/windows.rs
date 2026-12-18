@@ -48,8 +48,6 @@ fn bring_forward(app: &AppHandle, window: &tauri::WebviewWindow) {
     {
         let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
         let _ = app.show();
-        // The Dock tile appears now; give it Pontra's icon (on the main thread).
-        let _ = app.run_on_main_thread(set_dock_icon);
     }
     let _ = window.show();
     let _ = window.unminimize();
@@ -135,17 +133,3 @@ pub fn open_settings(app: &AppHandle, section: Option<&str>) {
     }
 }
 
-/// The Dock and app switcher icon. A bundled app gets it from its .icns; this
-/// also covers running the binary on its own, where macOS shows a blank one.
-#[cfg(target_os = "macos")]
-fn set_dock_icon() {
-    use objc2::{AnyThread, MainThreadMarker};
-    use objc2_app_kit::{NSApplication, NSImage};
-    use objc2_foundation::NSData;
-    let Some(main_thread) = MainThreadMarker::new() else { return };
-    let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
-    if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
-        let app = NSApplication::sharedApplication(main_thread);
-        unsafe { app.setApplicationIconImage(Some(&image)) };
-    }
-}

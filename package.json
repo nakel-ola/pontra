@@ -5,9 +5,12 @@
   "scripts": {
     "build": "pnpm -r --filter './packages/*' build",
     "test": "pnpm -r --filter './packages/*' test",
-    "desk": "pnpm --filter desk-example dev"
+    "desk": "pnpm --filter desk-example dev",
+    "app:dev": "cd crates/pontra-app && tauri build --debug --bundles app && open ../../target/debug/bundle/macos/Pontra.app",
+    "app:build": "cd crates/pontra-app && tauri build"
   },
   "devDependencies": {
+    "@tauri-apps/cli": "^2.13.1",
     "typescript": "^5.9.3"
   }
 }
