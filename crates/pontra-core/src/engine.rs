@@ -287,6 +287,13 @@ impl Pontra {
         lock(&self.0.conns).get(&conn).and_then(|c| c.site.clone())
     }
 
+    /// The site of a connection that may still use Pontra: see `usable_site`.
+    pub(crate) fn usable_conn_site(&self, conn: u64) -> Result<String, WireError> {
+        let origin = self.conn_site(conn).ok_or_else(|| WireError::new("not_connected", "This website is not connected"))?;
+        crate::tasks::usable_site(&self.store().data, &origin, now_ms())?;
+        Ok(origin)
+    }
+
     pub(crate) fn conn_origin(&self, conn: u64) -> Option<Origin> {
         lock(&self.0.conns).get(&conn).map(|c| c.origin.clone())
     }
@@ -365,12 +372,17 @@ impl Pontra {
         };
         let mut site_key = None;
         let mut update = None;
-        {
+        'record: {
             let mut store = self.store();
             if let Some(hash) = &token_hash
                 && let Some(site) = store.data.site_by_token(hash).filter(|s| s.origin == origin.value).cloned()
             {
                 site_key = Some(site.origin.clone());
+                // A blocked site still gets told it is blocked, but can't rewrite
+                // its stored name, icon or abilities.
+                if crate::blocklist::is_blocked(&store.data, &site.origin) {
+                    break 'record;
+                }
                 let site = store.data.sites.get_mut(&site.origin).expect("site exists");
                 site.app_name = app.name.clone();
                 site.app_icon = app.icon.clone();
@@ -752,7 +764,7 @@ impl Pontra {
     }
 
     pub(crate) fn select_model(&self, conn: u64, account: &str, model: &str) -> Result<Value, WireError> {
-        let origin = self.conn_site(conn).ok_or_else(|| WireError::new("not_connected", "This website is not connected"))?;
+        let origin = self.usable_conn_site(conn)?;
         let account_id = {
             let store = self.store();
             let account = store
@@ -1120,6 +1132,7 @@ pub struct SiteView {
     pub online: bool,
     pub running: bool,
     pub expired_now: bool,
+    /// Counted against this hour's budget, overruns from earlier hours included.
     pub used_this_hour: u64,
     pub tokens_today: u64,
     pub tokens_week: u64,
@@ -1152,7 +1165,7 @@ impl Pontra {
                 online: online.contains(&site.origin),
                 running: running_origins.contains(&site.origin),
                 expired_now: site.trust_ended(now),
-                used_this_hour: data.auto_tokens_this_hour(&site.origin, now),
+                used_this_hour: data.auto_tokens_owed(&site.origin, site.budget_per_hour, now),
                 tokens_today: today.get(&site.origin).copied().unwrap_or_default(),
                 tokens_week: week.get(&site.origin).copied().unwrap_or_default(),
             })

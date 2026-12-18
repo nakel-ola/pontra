@@ -146,24 +146,19 @@ impl Pontra {
         let (site, account, fallback_account) = {
             let store = self.store();
             let data = &store.data;
-            if data.settings.paused {
-                return Err(WireError::new("offline", "Pontra is paused").with_reason("paused"));
-            }
-            if crate::blocklist::is_blocked(data, &origin) {
-                return Err(WireError::new("blocked", "This website is blocked by Pontra"));
-            }
-            let site = data.sites.get(&origin).cloned().ok_or_else(|| WireError::new("revoked", "Disconnected").with_reason("disconnected"))?;
-            if site.trust_ended(now) {
-                return Err(WireError::new("revoked", "Trust ran out").with_reason("expired"));
-            }
+            let site = usable_site(data, &origin, now)?.clone();
             if request.started_by == StartedBy::Site {
                 if !site.auto {
                     return Err(WireError::new("not_allowed", "This website may not start tasks on its own"));
                 }
-                if data.auto_tokens_this_hour(&origin, now) >= site.budget_per_hour {
-                    let next_hour = now - now % crate::store::HOUR_MS + crate::store::HOUR_MS;
+                // Counts what earlier tasks spent past the budget, since a task
+                // that crosses it is left to finish.
+                let owed = data.auto_tokens_owed(&origin, site.budget_per_hour, now);
+                if owed >= site.budget_per_hour {
+                    let hours = owed.checked_div(site.budget_per_hour).unwrap_or(1).clamp(1, 24);
+                    let resets_at = now - now % crate::store::HOUR_MS + hours * crate::store::HOUR_MS;
                     return Err(WireError::new("budget_reached", "The hourly budget for tasks this website starts is used up")
-                        .with_extra(json!({ "resetsAt": next_hour })));
+                        .with_extra(json!({ "resetsAt": resets_at })));
                 }
             }
             let account = data
@@ -882,6 +877,23 @@ impl ToolRunner for PageRunner {
             }
         })
     }
+}
+
+/// The site a connected website may use right now: Pontra isn't paused, the
+/// site isn't blocked, it is still connected and its trust hasn't run out.
+/// Every message that reads or changes what a site may do checks this.
+pub(crate) fn usable_site<'a>(data: &'a Data, origin: &str, now: u64) -> Result<&'a crate::store::Site, WireError> {
+    if data.settings.paused {
+        return Err(WireError::new("offline", "Pontra is paused").with_reason("paused"));
+    }
+    if crate::blocklist::is_blocked(data, origin) {
+        return Err(WireError::new("blocked", "This website is blocked by Pontra"));
+    }
+    let site = data.sites.get(origin).ok_or_else(|| WireError::new("revoked", "Disconnected").with_reason("disconnected"))?;
+    if site.trust_ended(now) {
+        return Err(WireError::new("revoked", "Trust ran out").with_reason("expired"));
+    }
+    Ok(site)
 }
 
 #[cfg(test)]

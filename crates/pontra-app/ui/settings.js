@@ -88,7 +88,7 @@ function siteDetail(x, s) {
       <div class="row"><div class="t"><div>Trust it</div>${trustLabel ? `<div class="small">${esc(trustLabel)}</div>` : ''}</div>
         <select class="select" data-site="trust" aria-label="Trust">${TRUST.map(([v, l]) => `<option value="${v}" ${v === x.trust ? 'selected' : ''}>${l === 'Today' ? 'Until tonight' : l}</option>`).join('')}</select></div>
       ${x.wantsAuto ? `<div class="row"><div class="t"><div>Run tasks on its own</div><div class="small">Starts tasks without a click from you</div></div><input class="toggle" type="checkbox" data-site="auto" ${x.auto ? 'checked' : ''}></div>
-      <div class="row"><div class="t">Hourly limit</div><span class="small">${tokens(x.usedThisHour)} used this hour</span>
+      <div class="row"><div class="t">Hourly limit</div><span class="small">${tokens(x.usedThisHour)} counted this hour</span>
         <select class="select" data-site="budget" ${x.auto ? '' : 'disabled'}>${BUDGETS.map((b) => `<option value="${b}" ${b === x.budgetPerHour ? 'selected' : ''}>${tokens(b)} tokens</option>`).join('')}</select></div>` : ''}
       <div class="row"><div class="t"><div>Ask me before it does anything</div><div class="small">Shows each step and waits for your OK. Reading is never asked.</div></div><input class="toggle" type="checkbox" data-site="ask" ${x.askBefore ? 'checked' : ''}></div>
     </div>`

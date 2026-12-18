@@ -200,10 +200,7 @@ async fn connection(pontra: Pontra, origin: origin::Origin, socket: WebSocket) {
                 pontra.reply(conn, id, result);
             }
             ClientMessage::Models { id } => {
-                let result = match pontra.conn_site(conn) {
-                    Some(origin) => Ok(json!(pontra.models_for(&origin))),
-                    None => Err(crate::protocol::WireError::new("not_connected", "This website is not connected")),
-                };
+                let result = pontra.usable_conn_site(conn).map(|origin| json!(pontra.models_for(&origin)));
                 pontra.reply(conn, id, result);
             }
             ClientMessage::Select { id, account, model } => {

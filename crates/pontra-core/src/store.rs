@@ -278,9 +278,28 @@ impl Data {
     /// Tokens a website used on tasks it started itself, this clock hour.
     pub fn auto_tokens_this_hour(&self, origin: &str, now: u64) -> u64 {
         let hour_start = now - now % HOUR_MS;
+        self.auto_tokens_between(origin, hour_start, u64::MAX)
+    }
+
+    /// Website-started tokens counted against this hour's budget: this hour's,
+    /// plus what earlier hours (up to a day back) spent over their budget.
+    /// A running task isn't stopped when it crosses the budget, so what it
+    /// spends past it is paid back from the hours after.
+    pub fn auto_tokens_owed(&self, origin: &str, budget: u64, now: u64) -> u64 {
+        let hour_start = now - now % HOUR_MS;
+        let mut carried = 0u64;
+        for hours_back in (1..=24u64).rev() {
+            let Some(start) = hour_start.checked_sub(hours_back * HOUR_MS) else { continue };
+            let used = self.auto_tokens_between(origin, start, start + HOUR_MS);
+            carried = carried.saturating_add(used).saturating_sub(budget);
+        }
+        carried.saturating_add(self.auto_tokens_this_hour(origin, now))
+    }
+
+    fn auto_tokens_between(&self, origin: &str, from: u64, to: u64) -> u64 {
         self.tasks
             .iter()
-            .filter(|t| t.origin == origin && t.started_by == StartedBy::Site && t.started_at >= hour_start)
+            .filter(|t| t.origin == origin && t.started_by == StartedBy::Site && t.started_at >= from && t.started_at < to)
             .map(|t| t.tokens)
             .sum()
     }
@@ -402,6 +421,23 @@ mod tests {
         data.tasks.push(record("https://a.com", StartedBy::Site, now - 2000, 50)); // last hour
         data.tasks.push(record("https://b.com", StartedBy::Site, now - 500, 7));
         assert_eq!(data.auto_tokens_this_hour("https://a.com", now), 100);
+    }
+
+    #[test]
+    fn tokens_over_the_budget_count_against_the_next_hours() {
+        let now = 10 * HOUR_MS + 1000;
+        let mut data = Data::default();
+        // Two hours ago one task went 2,500 over a 1,000 budget.
+        data.tasks.push(record("https://a.com", StartedBy::Site, now - 2 * HOUR_MS, 3_500));
+        data.tasks.push(record("https://a.com", StartedBy::Site, now - 500, 100));
+        data.tasks.push(record("https://a.com", StartedBy::Person, now - 500, 9_999));
+        // 2,500 over, less last hour's 1,000, plus 100 this hour.
+        assert_eq!(data.auto_tokens_owed("https://a.com", 1_000, now), 1_600);
+        assert_eq!(data.auto_tokens_owed("https://a.com", 1_000, now + HOUR_MS), 600);
+        // Within budget nothing carries over.
+        assert_eq!(data.auto_tokens_owed("https://a.com", 5_000, now), 100);
+        // Debt older than a day is forgiven.
+        assert_eq!(data.auto_tokens_owed("https://a.com", 1, now + 30 * HOUR_MS), 0);
     }
 
     #[test]

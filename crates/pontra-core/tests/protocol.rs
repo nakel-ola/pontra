@@ -166,6 +166,17 @@ async fn tasks_need_a_connection_and_respect_limits() {
     pontra.update_settings(SettingsPatch { paused: Some(true), ..Default::default() });
     let state = next(&mut ws, "state").await;
     assert_eq!((state["state"].as_str(), state["reason"].as_str()), (Some("offline"), Some("paused")));
+
+    // While paused the website can't read the person's accounts and models, or change them.
+    send(&mut ws, json!({ "t": "models", "id": 5 })).await;
+    assert_eq!(next(&mut ws, "reply").await["error"]["code"], "offline");
+    send(&mut ws, json!({ "t": "select", "id": 6, "account": "Work", "model": "default" })).await;
+    assert_eq!(next(&mut ws, "reply").await["error"]["code"], "offline");
+
+    pontra.update_settings(SettingsPatch { paused: Some(false), ..Default::default() });
+    next(&mut ws, "state").await;
+    send(&mut ws, json!({ "t": "models", "id": 7 })).await;
+    assert!(next(&mut ws, "reply").await["result"].is_array());
 }
 
 #[tokio::test]
