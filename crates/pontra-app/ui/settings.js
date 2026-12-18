@@ -106,7 +106,7 @@ function aiTools(s) {
           <div class="small ellipsis">${a.signedIn ? esc([a.email ?? 'Signed in', a.plan && `${a.plan} plan`].filter(Boolean).join(' · ')) : '<span class="bad">Signed out</span>'}</div></div>
         ${busy[`signin-${a.id}`] ? '<span class="small">Finish in your browser…</span><span class="spin"></span>' : a.signedIn ? `<span class="small">${tokens(a.tokensWeek)} this week</span>` : `<button class="btn sm" data-act="signin" data-id="${esc(a.id)}">Sign in</button>`}
         <button class="btn sm" data-act="acct-menu" data-id="${esc(a.id)}" aria-label="More for ${esc(a.label)}">${icon.dots()}</button>
-        ${menuFor === a.id ? `<div class="menu" style="top:40px;right:10px;min-width:180px">
+        ${menuFor === a.id ? `<div class="menu acct-menu" style="min-width:180px">
             ${a.isDefault ? '' : `<button data-act="make-default" data-id="${esc(a.id)}">Use for new websites</button>`}
             <button data-act="rename-open" data-id="${esc(a.id)}">Rename</button>
             <button data-act="signin" data-id="${esc(a.id)}">Sign in again</button><hr>
@@ -231,10 +231,30 @@ function render() {
   root.innerHTML = `${platform === 'macos' ? '<div class="titlebar" data-tauri-drag-region>Pontra Settings</div>' : ''}
     <div class="set ${platform === 'macos' ? 'with-title' : ''}"><nav class="side">${nav}<div class="side-foot"><span class="logo">${icon.mark(15)}</span><span><div style="font-weight:700">pontra</div><div class="tiny">${esc(s.version)}</div></span></div></nav>
     <main class="content">${error ? `<div class="notice bad" style="margin-bottom:12px">${esc(error)}</div>` : ''}${page}</main></div>${dialog(s)}`
+  placeAccountMenu()
   if (focused) {
     const el = root.querySelector(`[data-m="${focused}"]`)
     if (el) { el.focus(); if (el.setSelectionRange && el.value !== undefined) el.setSelectionRange(el.value.length, el.value.length) }
   }
+}
+
+// The "…" menu sits in a box that clips its edges, so it's placed against the
+// window instead: under the button, or above it when there's no room below.
+function placeAccountMenu() {
+  const menu = root.querySelector('.acct-menu')
+  if (!menu) return
+  const button = root.querySelector(`[data-act="acct-menu"][data-id="${CSS.escape(menuFor)}"]`)
+  if (!button) return
+  const b = button.getBoundingClientRect()
+  const m = menu.getBoundingClientRect()
+  const below = b.bottom + 6 + m.height <= window.innerHeight - 8
+  Object.assign(menu.style, {
+    position: 'fixed',
+    top: `${below ? b.bottom + 6 : Math.max(8, b.top - 6 - m.height)}px`,
+    left: `${Math.max(8, b.right - m.width)}px`,
+    transformOrigin: below ? 'top right' : 'bottom right',
+  })
+  root.querySelector('.content')?.addEventListener('scroll', () => { if (menuFor) { menuFor = null; render() } }, { once: true })
 }
 
 async function siteChange(el) {
