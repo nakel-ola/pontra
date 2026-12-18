@@ -41,28 +41,63 @@ pub fn toggle_popover(app: &AppHandle) {
     }
 }
 
+/// A menu bar app's windows open behind other apps unless it becomes a
+/// regular app while they are open: do that, and go back when they close.
+fn bring_forward(app: &AppHandle, window: &tauri::WebviewWindow) {
+    #[cfg(target_os = "macos")]
+    {
+        let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
+        let _ = app.show();
+    }
+    let _ = window.show();
+    let _ = window.unminimize();
+    let _ = window.set_focus();
+    let _ = app;
+}
+
+fn back_to_menu_bar_when_closed(app: &AppHandle, window: &tauri::WebviewWindow) {
+    let handle = app.clone();
+    window.on_window_event(move |event| {
+        if let WindowEvent::Destroyed = event {
+            #[cfg(target_os = "macos")]
+            {
+                let others_open = [ONBOARDING, SETTINGS].iter().any(|label| handle.get_webview_window(label).is_some());
+                if !others_open {
+                    let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
+                }
+            }
+            let _ = &handle;
+        }
+    });
+}
+
 /// The Raycast-style window in the middle of the screen.
 pub fn open_onboarding(app: &AppHandle) {
+    if let Some(popover) = app.get_webview_window(POPOVER) {
+        let _ = popover.hide();
+    }
     if let Some(window) = app.get_webview_window(ONBOARDING) {
-        let _ = window.show();
-        let _ = window.set_focus();
+        bring_forward(app, &window);
         return;
     }
     let built = WebviewWindowBuilder::new(app, ONBOARDING, WebviewUrl::App("index.html?view=onboarding".into()))
         .title("Welcome to Pontra")
-        .inner_size(720.0, 520.0)
+        .inner_size(720.0, 480.0)
         .resizable(false)
         .maximizable(false)
         .minimizable(false)
         .decorations(false)
         .transparent(true)
         .shadow(true)
-        .always_on_top(false)
         .center()
         .focused(true)
         .build();
-    if let Err(error) = built {
-        tracing::error!("cannot open onboarding: {error}");
+    match built {
+        Ok(window) => {
+            bring_forward(app, &window);
+            back_to_menu_bar_when_closed(app, &window);
+        }
+        Err(error) => tracing::error!("cannot open onboarding: {error}"),
     }
 }
 
@@ -71,9 +106,7 @@ pub fn open_settings(app: &AppHandle, section: Option<&str>) {
         let _ = popover.hide();
     }
     if let Some(window) = app.get_webview_window(SETTINGS) {
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
+        bring_forward(app, &window);
         if let Some(section) = section {
             let _ = window.emit("section", section);
         }
@@ -93,16 +126,8 @@ pub fn open_settings(app: &AppHandle, section: Option<&str>) {
     let builder = builder.title_bar_style(tauri::TitleBarStyle::Overlay).hidden_title(true);
     match builder.build() {
         Ok(window) => {
-            #[cfg(target_os = "macos")]
-            let _ = app.set_activation_policy(tauri::ActivationPolicy::Regular);
-            let handle = app.clone();
-            window.on_window_event(move |event| {
-                if let WindowEvent::Destroyed = event {
-                    #[cfg(target_os = "macos")]
-                    let _ = handle.set_activation_policy(tauri::ActivationPolicy::Accessory);
-                    let _ = &handle;
-                }
-            });
+            bring_forward(app, &window);
+            back_to_menu_bar_when_closed(app, &window);
         }
         Err(error) => tracing::error!("cannot open settings: {error}"),
     }

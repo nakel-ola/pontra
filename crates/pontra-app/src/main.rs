@@ -38,6 +38,8 @@ fn main() {
         .plugin(tauri_plugin_opener::init())
         .invoke_handler(tauri::generate_handler![
             commands::snapshot,
+            commands::open_logs,
+            commands::server_port,
             commands::approve_pair,
             commands::reject_pair,
             commands::view_pair,

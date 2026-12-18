@@ -145,9 +145,26 @@ pub fn open_window(app: AppHandle, name: String, section: Option<String>) {
     match name.as_str() {
         "settings" => windows::open_settings(&app, section.as_deref()),
         "onboarding" => windows::open_onboarding(&app),
-        "popover" => windows::show_popover(&app),
+        "popover" => {
+            windows::show_popover(&app);
+            if let Some(section) = section {
+                let _ = app.emit_to(POPOVER, "section", section);
+            }
+        }
         _ => {}
     }
+}
+
+/// Shows the log file in the file manager.
+#[tauri::command]
+pub fn open_logs(app: AppHandle, state: State<'_, AppState>) -> Result<()> {
+    app.opener().reveal_item_in_dir(&state.log_file).map_err(err)
+}
+
+/// Where websites reach Pontra, if it is listening.
+#[tauri::command]
+pub fn server_port(state: State<'_, AppState>) -> Option<u16> {
+    *state.port.lock().expect("lock")
 }
 
 #[tauri::command]

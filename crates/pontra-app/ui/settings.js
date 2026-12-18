@@ -1,6 +1,6 @@
 // Settings: Websites, AI tools, General.
 import {
-  invoke, listen, onSnapshot, current, refresh, esc, tokens, ago, day, clock, icon, toolIcon, toolName, avatar,
+  invoke, listen, onSnapshot, current, refresh, esc, tokens, ago, day, clock, icon, toolIcon, toolName, siteAvatar, accountAvatar,
   accountName, TRUST, BUDGETS, platform, computerWord,
 } from './common.js'
 
@@ -26,7 +26,7 @@ function go(target) {
   const report = rest.endsWith(':report')
   if (report) rest = rest.slice(0, -':report'.length)
   if (rest) selected = rest
-  if (report) modal = { kind: 'report', origin: rest, reason: 'scam', note: '', includeLast: false }
+  if (report) modal = { kind: 'report', origin: rest, reason: 'misuse', note: '', includeLast: false }
 }
 go(params.get('section'))
 listen('section', (target) => { go(target); render() })
@@ -41,18 +41,18 @@ listen('install-progress', ({ tool, line }) => {
 function websites(s) {
   if (!s.sites.length) {
     return `<h1 class="h1">Websites</h1><p class="p">Each website asks for what it needs. Turn any of it off here.</p>
-      <div class="group empty">No websites yet.<br>Open a website that works with Pontra and click its Connect button.</div>`
+      <div class="group empty">No websites yet.<br>Open a website that works with Pontra and click its Connect button.<div style="margin-top:12px"><button class="btn" data-act="connect-help">Connect a website</button></div></div>`
   }
   const site = s.sites.find((x) => x.origin === selected) ?? s.sites[0]
   selected = site.origin
   const list = s.sites
     .map((x) => {
       const sub = x.blocked ? '<span class="bad">Blocked by Pontra</span>' : x.expiredNow ? 'Trust ended' : x.trustUntil ? `${esc(x.appName)} · until ${day(x.trustUntil)}` : `${esc(x.appName)} · ${x.lastUsed ? ago(x.lastUsed) : 'not used yet'}`
-      return `<button class="sitecard ${x.origin === site.origin ? 'on' : ''}" data-act="select" data-origin="${esc(x.origin)}">${avatar(x.display, 'sq')}<span class="grow"><div style="font-weight:600" class="ellipsis">${esc(x.display)}${x.local ? ' <span class="tag">dev</span>' : ''}</div><div class="small ellipsis">${sub}</div></span>${x.online ? '<span class="dot on" title="Open now"></span>' : ''}</button>`
+      return `<button class="sitecard ${x.origin === site.origin ? 'on' : ''}" data-act="select" data-origin="${esc(x.origin)}">${siteAvatar(x)}<span class="grow"><div style="font-weight:600" class="ellipsis">${esc(x.display)}${x.local ? ' <span class="tag">dev</span>' : ''}</div><div class="small ellipsis">${sub}</div></span></button>`
     })
     .join('')
   return `<h1 class="h1">Websites</h1><p class="p">Each website asks for what it needs. Turn any of it off here.</p>
-    <div class="split"><div style="display:grid;gap:4px">${list}</div><div>${siteDetail(site, s)}</div></div>`
+    <div class="split"><div style="display:grid;gap:8px">${list}<button class="btn" data-act="connect-help" style="height:36px;width:100%">Connect a website</button></div><div>${siteDetail(site, s)}</div></div>`
 }
 
 function siteDetail(x, s) {
@@ -67,9 +67,16 @@ function siteDetail(x, s) {
   const accounts = s.accounts.filter((a) => a.signedIn || a.id === x.accountId)
   const models = account?.models ?? []
   const trustLabel = x.trust === 'always' ? 'Always' : x.trustUntil ? `Until ${day(x.trustUntil)}, ${clock(x.trustUntil)}` : ''
+  if (x.blocked) {
+    return `<div class="dhead"><div class="grow"><div style="font-size:16px;font-weight:700">${esc(x.display)}</div><div class="small">${esc(x.appName)} · connected ${day(x.connectedAt)}</div></div></div>
+      <div class="blockbox"><span style="flex:none;width:28px;height:28px;border-radius:14px;background:var(--bad);color:#fff;display:flex;align-items:center;justify-content:center">${icon.ban(16)}</span>
+        <div style="display:grid;gap:4px"><b>Pontra blocked ${esc(x.display)}</b><span style="font-size:13px;line-height:1.5">People reported it for using their AI for things they didn’t ask for. It can’t run tasks or connect again, and its connection here is paused.</span><span class="small" style="color:inherit;opacity:.85">Nothing more was sent from your ${computerWord}.</span></div></div>
+      <div style="display:flex;gap:8px;margin-top:12px"><button class="btn sm danger" data-act="disconnect">Remove ${esc(x.display)}</button><button class="btn sm" data-act="url" data-url="https://pontra.dev/blocked">Why websites get blocked</button></div>
+      <div class="label">What it was allowed to do</div>
+      <div class="group" style="opacity:.55">${abilities || '<div class="row small">Nothing.</div>'}${x.wantsAuto ? '<div class="row"><div class="t"><div>Run tasks on its own</div><div class="small">Paused while blocked</div></div><input class="toggle" type="checkbox" disabled></div>' : ''}</div>`
+  }
   return `<div class="dhead"><div class="grow"><div style="font-size:16px;font-weight:700">${esc(x.display)}</div><div class="small">${esc(x.appName)} · ${tokens(x.tokensWeek)} this week${x.local ? ' · on this computer' : ''}</div></div>
       ${x.local ? '' : '<button class="btn sm" data-act="report-open">Report</button>'}<button class="btn sm danger" data-act="disconnect">Disconnect</button></div>
-    ${x.blocked ? '<div class="notice bad" style="margin-top:10px">Pontra blocked this website after reports of misuse. It can’t run tasks.</div>' : ''}
     <div class="label">${esc(x.display)} asks to</div>
     <div class="group">${abilities || '<div class="row small">Nothing yet.</div>'}</div>
     <div class="label">How it runs</div>
@@ -94,7 +101,7 @@ function aiTools(s) {
         ${busy[`install-${tool}`] ? `<div class="log" data-log="${tool}">${esc(installLog[tool] ?? 'Installing…')}</div>` : ''}</div>
       ${status.installed ? `<button class="btn sm" data-act="add-open" data-tool="${tool}">Add account</button>` : busy[`install-${tool}`] ? '<span class="spin"></span>' : `<button class="btn sm" data-act="install" data-tool="${tool}">Install</button>`}</div>`
     const rows = accounts
-      .map((a) => `<div class="row" style="position:relative">${avatar(a.label)}<div class="t"><div>${esc(a.label)} ${a.isDefault ? '<span class="tag">default</span>' : ''} ${a.limited ? '<span class="badge warn">at its limit</span>' : ''}</div>
+      .map((a) => `<div class="row" style="position:relative">${accountAvatar(a)}<div class="t"><div>${esc(a.label)} ${a.isDefault ? '<span class="tag">default</span>' : ''} ${a.limited ? '<span class="badge warn">at its limit</span>' : ''}</div>
           <div class="small ellipsis">${a.signedIn ? esc([a.email ?? 'Signed in', a.plan && `${a.plan} plan`].filter(Boolean).join(' · ')) : '<span class="bad">Signed out</span>'}</div></div>
         ${busy[`signin-${a.id}`] ? '<span class="small">Finish in your browser…</span><span class="spin"></span>' : a.signedIn ? `<span class="small">${tokens(a.tokensWeek)} this week</span>` : `<button class="btn sm" data-act="signin" data-id="${esc(a.id)}">Sign in</button>`}
         <button class="btn sm" data-act="acct-menu" data-id="${esc(a.id)}" aria-label="More for ${esc(a.label)}">${icon.dots()}</button>
@@ -144,7 +151,7 @@ function general(s) {
     </div>
     <div class="label">Updates</div>
     <div class="group">
-      <div class="row"><div class="t"><div>Pontra ${esc(s.version)}</div></div><button class="btn sm" data-act="url" data-url="https://pontra.dev/download">Get the latest</button></div>
+      <div class="row"><div class="t"><div>Pontra ${esc(s.version)}</div><div class="small">Opens the download page with the newest version</div></div><button class="btn sm" data-act="url" data-url="https://pontra.dev/download">Check now</button></div>
       <div class="row"><div class="t">Install updates automatically</div><input class="toggle" type="checkbox" data-set="autoUpdate" ${s.settings.autoUpdate ? 'checked' : ''}></div>
     </div>
     <div class="label">Privacy</div>
@@ -155,7 +162,9 @@ function general(s) {
     </div>
     <div class="label">Developers</div>
     <div class="group">
-      <div class="row"><div class="t"><div>Developer mode</div><div class="small">${s.devMode && devUntil ? `On until ${day(devUntil)} · ` : ''}Lets websites on localhost connect, for testing a site you’re building. Turns itself off after 7 days.</div></div><input class="toggle" type="checkbox" data-set="devMode" ${s.devMode ? 'checked' : ''}></div>
+      <div class="row"><div class="t"><div>Developer mode</div><div class="small">Lets websites on localhost connect, for testing a site you’re building</div></div><input class="toggle" type="checkbox" data-set="devMode" ${s.devMode ? 'checked' : ''}></div>
+      ${s.devMode ? s.sites.filter((x) => x.local).map((x) => { const a = s.accounts.find((y) => y.id === x.accountId); return `<div class="row"><div class="t"><div>${esc(x.display)}</div><div class="small">Connected ${ago(x.connectedAt)}${a ? ` · ${esc(accountName(a))}` : ''}</div></div><button class="btn sm" data-act="disconnect-local" data-origin="${esc(x.origin)}">Disconnect</button></div>` }).join('') : ''}
+      ${s.devMode ? `<div class="amber">Websites on localhost aren’t checked or blocked by Pontra, and each one still needs your approval. Turns itself off${devUntil ? ` on ${day(devUntil)}` : ' after 7 days'}.</div>` : ''}
     </div>`
 }
 
@@ -166,22 +175,30 @@ function dialog(s) {
   let body = ''
   if (modal.kind === 'report') {
     const site = s.sites.find((x) => x.origin === modal.origin)
-    const reasons = [['scam', 'Scam or phishing'], ['misuse', 'It tried to misuse my AI'], ['abilities', 'It does more than it says'], ['other', 'Something else']]
-    body = `<div style="font-size:16px;font-weight:700">Report ${esc(site?.display ?? modal.origin)}</div>
-      <p class="p small">Reports go to the Pontra team. Websites with confirmed reports get blocked for everyone.</p>
-      <div class="group">${reasons.map(([v, l]) => `<label class="row" style="cursor:pointer"><input type="radio" name="reason" value="${v}" ${modal.reason === v ? 'checked' : ''} data-m="reason"><span class="t">${l}</span></label>`).join('')}</div>
-      <textarea class="input" placeholder="What happened? (optional)" data-m="note">${esc(modal.note)}</textarea>
-      <label style="display:flex;gap:8px;align-items:center;font-size:12px;cursor:pointer"><input type="checkbox" data-m="includeLast" ${modal.includeLast ? 'checked' : ''}> Include the last task it ran (prompt and steps)</label>
+    const reasons = [['impersonation', 'It pretends to be another website'], ['misuse', 'It used my AI for things I didn’t ask for'], ['overreach', 'It asks for more than it needs'], ['other', 'Something else']]
+    body = `<div style="font-size:17px;font-weight:700">Report ${esc(site?.display ?? modal.origin)}</div>
+      <p class="p">Pontra reviews reports and blocks websites that misuse people’s AI. Your name and email are not sent.</p>
+      <div style="font-weight:600;font-size:13px">What happened?</div>
+      <div style="display:grid;gap:2px">${reasons.map(([v, l]) => `<label class="radio-row ${modal.reason === v ? 'on' : ''}"><input type="radio" name="reason" value="${v}" ${modal.reason === v ? 'checked' : ''} data-m="reason"><span>${l}</span></label>`).join('')}</div>
+      <div style="font-weight:600;font-size:13px">Details (optional)</div>
+      <textarea class="input" data-m="note">${esc(modal.note)}</textarea>
+      <label style="display:flex;gap:8px;align-items:flex-start;cursor:pointer"><input type="checkbox" data-m="includeLast" ${modal.includeLast ? 'checked' : ''} style="margin-top:3px;accent-color:var(--teal)"><span><div style="font-size:13px">Include the last task</div><div class="small">The prompt and what the AI did. Off by default.</div></span></label>
       ${modal.error ? `<div class="error">${esc(modal.error)}</div>` : ''}${modal.sent ? '<div class="small" style="color:var(--ok)">Thanks. Your report was sent.</div>' : ''}
       <div style="display:flex;gap:8px;justify-content:flex-end"><button class="btn" data-act="modal-close">${modal.sent ? 'Close' : 'Cancel'}</button>${modal.sent ? '' : `<button class="btn primary" data-act="report-send" ${modal.busy ? 'disabled' : ''}>Send report</button>`}</div>`
   } else if (modal.kind === 'add' || modal.kind === 'rename') {
     const adding = modal.kind === 'add'
-    body = `<div style="font-size:16px;font-weight:700">${adding ? `Add a ${toolName(modal.tool)} account` : 'Rename account'}</div>
-      ${adding ? `<p class="p small">Pontra opens ${toolName(modal.tool)}’s sign-in in your browser. Sign in with the account you want to add. Your other logins aren’t touched.</p>` : ''}
-      <label class="small">Name websites will see<input class="input" data-m="label" value="${esc(modal.label)}" maxlength="24" style="margin-top:4px" placeholder="Work"></label>
-      ${modal.error ? `<div class="error">${esc(modal.error)}</div>` : ''}
+    const codex = modal.tool === 'codex'
+    body = adding
+      ? `<div style="display:flex;align-items:center;gap:10px;font-size:17px;font-weight:700">${toolIcon(modal.tool, 22)}Add a ${codex ? 'Codex' : 'Claude'} account</div>
+        <p class="p">Your browser opens ${codex ? 'chatgpt.com' : 'claude.ai'}. Sign in with the account you want to add. Its login stays on this ${computerWord}, separate from your other accounts.</p>
+        <label style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px">Name</span><input class="input" data-m="label" value="${esc(modal.label)}" maxlength="24" placeholder="Personal"></label>
+        <span class="small" style="margin-top:-6px">Websites see only this name, never your email.</span>`
+      : `<div style="font-size:17px;font-weight:700">Rename account</div>
+        <label style="display:grid;gap:6px"><span style="font-weight:600;font-size:13px">Name</span><input class="input" data-m="label" value="${esc(modal.label)}" maxlength="24"></label>
+        <span class="small" style="margin-top:-6px">Websites see only this name, never your email.</span>`
+    body += `${modal.error ? `<div class="error">${esc(modal.error)}</div>` : ''}
       <div style="display:flex;gap:8px;justify-content:flex-end;align-items:center">${modal.busy ? '<span class="small">Finish signing in in your browser…</span><span class="spin"></span>' : ''}
-        <button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" data-act="${adding ? 'add' : 'rename'}" ${modal.busy ? 'disabled' : ''}>${adding ? 'Sign in' : 'Save'}</button></div>`
+        <button class="btn" data-act="modal-close">Cancel</button><button class="btn primary" data-act="${adding ? 'add' : 'rename'}" ${modal.busy ? 'disabled' : ''}>${adding ? `Sign in with ${codex ? 'ChatGPT' : 'Claude'}` : 'Save'}</button></div>`
   } else if (modal.kind === 'remove') {
     body = `<div style="font-size:16px;font-weight:700">Remove ${esc(modal.label)}?</div>
       <p class="p small">${modal.using ? `${modal.using} website${modal.using === 1 ? '' : 's'} will switch to your default account. ` : ''}Pontra forgets this account. Your ${computerWord}’s own login for the tool isn’t signed out.</p>
@@ -210,8 +227,8 @@ function render() {
     .join('')
   const page = section === 'tools' ? aiTools(s) : section === 'general' ? general(s) : websites(s)
   const focused = document.activeElement?.dataset?.m
-  root.innerHTML = `${platform === 'macos' ? '<div class="drag" data-tauri-drag-region></div>' : ''}
-    <div class="set"><nav class="side">${nav}<div class="side-foot"><span class="logo">${icon.mark(15)}</span><span><div style="font-weight:700">pontra</div><div class="tiny">${esc(s.version)}</div></span></div></nav>
+  root.innerHTML = `${platform === 'macos' ? '<div class="titlebar" data-tauri-drag-region>Pontra Settings</div>' : ''}
+    <div class="set ${platform === 'macos' ? 'with-title' : ''}"><nav class="side">${nav}<div class="side-foot"><span class="logo">${icon.mark(15)}</span><span><div style="font-weight:700">pontra</div><div class="tiny">${esc(s.version)}</div></span></div></nav>
     <main class="content">${error ? `<div class="notice bad" style="margin-bottom:12px">${esc(error)}</div>` : ''}${page}</main></div>${dialog(s)}`
   if (focused) {
     const el = root.querySelector(`[data-m="${focused}"]`)
@@ -257,7 +274,9 @@ async function act(name, el) {
       case 'nav': section = el.dataset.id; menuFor = null; break
       case 'select': selected = el.dataset.origin; break
       case 'disconnect': await invoke('disconnect_site', { origin: selected }); selected = null; break
-      case 'report-open': modal = { kind: 'report', origin: selected, reason: 'scam', note: '', includeLast: false }; break
+      case 'disconnect-local': await invoke('disconnect_site', { origin: el.dataset.origin }); break
+      case 'connect-help': await invoke('open_window', { name: 'popover', section: 'help' }); break
+      case 'report-open': modal = { kind: 'report', origin: selected, reason: 'misuse', note: '', includeLast: false }; break
       case 'report-send':
         modal.busy = true; modal.error = ''; render()
         try {
@@ -300,6 +319,7 @@ async function act(name, el) {
       case 'remove-yes': {
         await invoke('remove_account', { id: modal.id })
         modal = null
+        break
       }
       case 'install': {
         const tool = el.dataset.tool

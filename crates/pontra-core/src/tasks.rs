@@ -495,7 +495,7 @@ impl Pontra {
                         self.send_to_origin(&job.origin, json!({ "t": "limit", "account": account.label, "resetsAt": error.extra.as_ref().and_then(|e| e.get("resetsAt")).cloned(), "ownAiAllowed": own_ai }));
                         self.notice("limit", &job.origin, &job.display, json!({ "account": account.label, "accountId": account.id, "resetsAt": error.extra.as_ref().and_then(|e| e.get("resetsAt")).cloned() }));
                     }
-                    _ => self.notice("failed", &job.origin, &job.display, json!({ "code": error.code, "message": error.message })),
+                    _ => self.notice("failed", &job.origin, &job.display, json!({ "code": error.code, "message": error.message, "tokens": tokens, "durationMs": duration })),
                 }
             }
         }

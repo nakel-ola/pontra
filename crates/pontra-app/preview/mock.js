@@ -21,6 +21,7 @@ const site = (o) => ({ local: false, appName: 'Support desk', abilities, reviewe
 const sites = state === 'empty' ? [] : [
   site({ origin: 'https://fabrikam.com', display: 'fabrikam.com' }),
   site({ origin: 'https://contoso.com', display: 'contoso.com', appName: 'Page builder', accountId: 'a2', accountLabel: 'Personal', trust: 'days30', trustUntil: now + 20 * 864e5, online: false, wantsAuto: false, tokensWeek: 70000, tokensToday: 44000, lastUsed: now - 5 * H }),
+  ...(q.get('dev') ? [site({ origin: 'http://localhost:3000', display: 'localhost:3000', local: true, appName: 'My app', connectedAt: now - 4 * 60e3 })] : []),
   site({ origin: 'https://adatum.com', display: 'adatum.com', appName: 'CRM', blocked: true, online: false, tokensWeek: 18000, tokensToday: 0 }),
 ]
 const pair = { id: 'p1', kind: q.get('kind') ?? 'new', origin: 'https://northwind.com', display: 'northwind.com', local: false, app: { name: 'Northwind Desk' }, abilities, newAbilities: ['send_reply'], wantsAuto: true, code: (q.get('kind') ?? 'new') === 'new' ? '195633' : null, expiresAt: now + 261e3, viewing: true }
@@ -34,7 +35,12 @@ const snapshot = {
   pairs: state === 'pair' ? [pair] : [],
   approvals: state === 'step' ? [{ id: 's1', origin: 'https://fabrikam.com', display: 'fabrikam.com', task: 't', tool: 'draft_reply', description: 'Put a reply draft in the editor.', input: { body: 'Hi Dana, I’m so sorry your order arrived a week late…' } }] : [],
   running: state === 'running' ? [{ task: 't', origin: 'https://fabrikam.com', display: 'fabrikam.com', prompt: 'Read the open ticket and draft a short apology', startedAt: now - 18e3, startedBy: 'person', accountLabel: 'Work', model: 'sonnet', steps: [{ tool: 'get_ticket', status: 'done' }, { tool: 'draft_reply', status: 'running' }], tokens: 18402 }] : [],
-  notices: state === 'notices' ? [{ id: 'n1', kind: 'done', origin: 'https://fabrikam.com', display: 'fabrikam.com', at: now, detail: { tokens: 4897 } }, { id: 'n2', kind: 'limit', origin: 'https://contoso.com', display: 'contoso.com', at: now, detail: { account: 'Personal', resetsAt: now + 2 * H } }] : [],
+  notices: {
+    done: [{ id: 'n1', kind: 'done', origin: 'https://fabrikam.com', display: 'fabrikam.com', at: now, detail: { tokens: 21900, durationMs: 34000, text: 'Apologized for the late delivery and offered free shipping on the next order.' } }],
+    failed: [{ id: 'n3', kind: 'failed', origin: 'https://fabrikam.com', display: 'fabrikam.com', at: now, detail: { code: 'not_allowed', message: 'The AI tried to use something this website isn’t allowed to.', tokens: 9120 } }],
+    limit: [{ id: 'n2', kind: 'limit', origin: 'https://contoso.com', display: 'contoso.com', at: now, detail: { account: 'Work', accountId: 'a1', resetsAt: now + 2 * H } }],
+    blocked: [{ id: 'n4', kind: 'blocked', origin: 'https://adatum.com', display: 'adatum.com', at: now, detail: {} }],
+  }[state] ?? [],
   tokensToday: 184000,
   tokensWeek: 184000,
 }
@@ -42,6 +48,7 @@ window.__TAURI__ = {
   core: {
     invoke: async (cmd, args) => {
       if (cmd === 'snapshot') return snapshot
+      if (cmd === 'server_port') return 47213
       if (cmd === 'diagnostics') return 'Pontra 0.1.0\nSystem: macos aarch64\nLocal server: 127.0.0.1:47213'
       console.log('[preview] invoke', cmd, JSON.stringify(args ?? {}))
       return null
