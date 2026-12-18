@@ -316,9 +316,11 @@ function fit() {
     if (!pop) return
     const menuEl = root.querySelector('.menu')
     let h = pop.getBoundingClientRect().height + 40
-    if (menuEl) h = Math.max(h, menuEl.getBoundingClientRect().bottom + 12)
+    // Full size, ignoring the opening animation's scale.
+    const bottom = (el) => { let y = el.offsetHeight; for (let n = el; n; n = n.offsetParent) y += n.offsetTop; return y }
+    if (menuEl) h = Math.max(h, bottom(menuEl) + 16)
     const dd = document.querySelector('.dd:not(.out)')
-    if (dd) h = Math.max(h, dd.getBoundingClientRect().bottom + 12)
+    if (dd) h = Math.max(h, dd.getBoundingClientRect().top + dd.offsetHeight + 16)
     invoke('resize_popover', { height: Math.ceil(h) })
   })
 }
@@ -405,6 +407,7 @@ document.addEventListener('keydown', (e) => {
   }
 })
 document.addEventListener('dropdown', () => fit())
+document.addEventListener('animationend', (e) => { if (e.target.closest?.('.menu, .dd')) fit() })
 listen('shown', () => { menu = null; help = false; confirm = null; diag = null; copied = false; refresh() })
 listen('section', (target) => { if (target === 'help') { help = true; render() } })
 onSnapshot(render)
