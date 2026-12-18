@@ -6,7 +6,7 @@
     "build": "pnpm -r --filter './packages/*' build",
     "test": "pnpm -r --filter './packages/*' test",
     "desk": "pnpm --filter desk-example dev",
-    "app:dev": "node scripts/build-adapter.mjs && cd crates/pontra-app && tauri build --debug --bundles app && (pkill -f Pontra.app/Contents/MacOS/pontra; sleep 1; open ../../target/debug/bundle/macos/Pontra.app)",
+    "app:dev": "node scripts/build-adapter.mjs && cd crates/pontra-app && tauri build --debug --bundles app --config '{\"bundle\":{\"createUpdaterArtifacts\":false}}' && (pkill -f Pontra.app/Contents/MacOS/pontra; sleep 1; open ../../target/debug/bundle/macos/Pontra.app)",
     "app:build": "node scripts/build-adapter.mjs && cd crates/pontra-app && TAURI_SIGNING_PRIVATE_KEY=\"${PONTRA_UPDATER_KEY:-$HOME/Documents/Development/pontra-keys/updater.key}\" TAURI_SIGNING_PRIVATE_KEY_PASSWORD=\"\" tauri build",
     "adapter": "node scripts/build-adapter.mjs",
     "release:mac": "node scripts/release-mac.mjs",
