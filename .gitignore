@@ -1,0 +1,6 @@
+/target
+node_modules
+dist
+.DS_Store
+crates/pontra-app/gen
+*.log
