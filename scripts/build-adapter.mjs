@@ -59,7 +59,7 @@ const work = mkdtempSync(join(tmpdir(), 'pontra-adapter-'))
 try {
   writeFileSync(join(work, 'package.json'), JSON.stringify({ private: true }))
   // --omit=optional leaves out the bundled copy of Claude Code (about 300 MB).
-  execFileSync('npm', ['install', '--omit=optional', '--no-audit', '--no-fund', '--ignore-scripts', `@agentclientprotocol/claude-agent-acp@${VERSION}`], { cwd: work, stdio: 'inherit' })
+  execFileSync('npm', ['install', '--omit=optional', '--no-audit', '--no-fund', '--ignore-scripts', `@agentclientprotocol/claude-agent-acp@${VERSION}`], { cwd: work, stdio: 'inherit', shell: process.platform === 'win32' })
   mkdirSync(outDir, { recursive: true })
   execFileSync('bun', ['build', 'node_modules/@agentclientprotocol/claude-agent-acp/dist/index.js', '--compile', '--minify', `--target=${bunTarget}`, '--outfile', out], { cwd: work, stdio: 'inherit' })
   writeFileSync(stamp, `${VERSION} ${bunTarget}`)
