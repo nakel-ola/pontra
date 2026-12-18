@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 // After a release build, writes the files Pontra reads to find updates:
-//   dist/updates/<target>-<arch>.json   (upload to https://pontra.dev/updates/)
-//   dist/updates/<the signed bundle>   (upload next to it, at the URL below)
+//   site/public/updates/<target>-<arch>.json   served by the website at https://pontra.dev/updates/
+//   dist/updates/<the signed bundle>          upload it so it's reachable at --base (e.g. a GitHub release)
+// and bumps the version, date and notes on pontra.dev/download (site/lib/release.json).
+// Commit the site changes and deploy; Pontra apps pick the update up from there.
 //
-//   node scripts/release-updates.mjs [--notes "What changed"] [--base https://pontra.dev/updates] [--version 0.2.0]
+//   node scripts/release-updates.mjs --base https://github.com/<org>/pontra/releases/download/v0.2.0 [--notes "What changed"] [--version 0.2.0]
 //
 // The build signs each bundle with the update key (see app:build in
 // package.json); the app refuses any update not signed with that key.
@@ -39,8 +41,18 @@ const out = join(root, 'dist/updates')
 mkdirSync(out, { recursive: true })
 const published = `Pontra_${version}_${platform}${file.replace(/^.*?(\.app\.tar\.gz|-setup\.exe|\.AppImage)$/, '$1')}`
 copyFileSync(join(dir, file), join(out, published))
+const pubDate = new Date().toISOString()
+const manifests = join(root, 'site/public/updates')
+mkdirSync(manifests, { recursive: true })
 writeFileSync(
-  join(out, `${platform}.json`),
-  JSON.stringify({ version, notes, pub_date: new Date().toISOString(), url: `${base}/${published}`, signature: readFileSync(sigPath, 'utf8').trim() }, null, 2) + '\n',
+  join(manifests, `${platform}.json`),
+  JSON.stringify({ version, notes, pub_date: pubDate, url: `${base}/${published}`, signature: readFileSync(sigPath, 'utf8').trim() }, null, 2) + '\n',
 )
-console.log(`wrote dist/updates/${platform}.json and ${published}. Upload both to ${base}/`)
+
+// The download page shows the latest version. Download links stay as they are: set them once per release.
+const releasePath = join(root, 'site/lib/release.json')
+const release = JSON.parse(readFileSync(releasePath, 'utf8'))
+writeFileSync(releasePath, JSON.stringify({ ...release, version, date: pubDate.slice(0, 10), notes: arg('notes-url', release.notes) }, null, 2) + '\n')
+
+console.log(`wrote site/public/updates/${platform}.json and site/lib/release.json.`)
+console.log(`Upload dist/updates/${published} so it's at ${base}/${published}, then deploy the site.`)

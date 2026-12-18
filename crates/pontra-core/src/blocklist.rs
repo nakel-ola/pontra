@@ -22,11 +22,11 @@ pub const PUBLIC_KEY: [u8; 32] = [
 ];
 
 pub fn blocklist_url() -> String {
-    std::env::var("PONTRA_BLOCKLIST_URL").unwrap_or_else(|_| "https://api.pontra.dev/v1/blocklist".into())
+    std::env::var("PONTRA_BLOCKLIST_URL").unwrap_or_else(|_| "https://pontra.dev/v1/blocklist".into())
 }
 
 pub fn reports_url() -> String {
-    std::env::var("PONTRA_REPORTS_URL").unwrap_or_else(|_| "https://api.pontra.dev/v1/reports".into())
+    std::env::var("PONTRA_REPORTS_URL").unwrap_or_else(|_| "https://pontra.dev/v1/reports".into())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -180,6 +180,16 @@ mod tests {
         list.domains.push("contoso.com".into());
         assert!(!verify(&list, &public));
     }
+
+    /// The website's server (site/lib/server/list.ts) must produce exactly this.
+    #[test]
+    fn shared_signature_vector() {
+        let key = SigningKey::from_bytes(&[9u8; 32]);
+        let list = signed(&key, 5, &["a.example", "b.example"]);
+        assert_eq!(list.signature, SHARED_SIGNATURE);
+    }
+
+    const SHARED_SIGNATURE: &str = "qpXZpfTSLD7NyXzLDWJmk8T6uX1agM6aRgm8bGIjb/KTNEoIFjj9YuvF8sXx+kcsnI2QFPgG7u/847zhFBUqCg==";
 
     #[test]
     fn matches_domains_and_subdomains_only() {
