@@ -207,16 +207,22 @@ export async function submitAppeal(input: { id?: unknown; token?: unknown; messa
   const email = input.email.trim()
   const t = now()
   const sql = await db()
+  let submitted = false
   try {
     await sql.begin(async (tx) => {
       const s = asSql(tx)
-      await s`UPDATE appeals SET message = ${message}, email = ${email}, status = 'review', submitted_at = ${t} WHERE id = ${a.id}`
+      // Only a draft moves to review. When the same appeal is sent several times
+      // at once, the first one wins and the rest change nothing and send no mail.
+      const rows = await s`UPDATE appeals SET message = ${message}, email = ${email}, status = 'review', submitted_at = ${t} WHERE id = ${a.id} AND status = 'draft' RETURNING id`
+      if (rows.length === 0) return
       await s`INSERT INTO changes (domain, kind, detail, at) VALUES (${a.domain}, 'appeal_opened', '', ${t})`
+      submitted = true
     })
   } catch (error) {
     if (isUniqueViolation(error)) throw new ApiError(409, `An appeal for ${a.domain} is already being reviewed.`)
     throw error
   }
+  if (!submitted) return view(await load(input.id, input.token))
   const link = `${siteUrl()}/appeals/${a.id}?token=${input.token}`
   sendMail(
     email,

@@ -1,5 +1,5 @@
 import { createPrivateKey, verify } from 'node:crypto'
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 
 process.env.DATABASE_URL ??= 'postgres://localhost/pontra_site_test'
 process.env.PONTRA_ADMIN_TOKEN = 'test-admin-token-0123456789abcdef'
@@ -146,8 +146,16 @@ describe('the whole journey', () => {
     expect(r.status).toBe(200)
     expect(r.json.verify.method).toBe('dns')
 
-    r = await call(submitRoute.POST as Route, `/v1/appeals/${id}/submit`, { body: submit, params: { id } })
-    expect(r.json.status).toBe('review')
+    // Sent several times at once, it opens one appeal and sends one email.
+    const mails = vi.spyOn(console, 'info').mockImplementation(() => {})
+    const all = await Promise.all(
+      [1, 2, 3, 4, 5].map((n) => call(submitRoute.POST as Route, `/v1/appeals/${id}/submit`, { body: { ...submit, email: `owner${n}@notes-sync.example.com` }, params: { id } })),
+    )
+    for (const one of all) expect(one.json.status).toBe('review')
+    expect(mails.mock.calls.filter(([m]) => String(m).includes('We got your appeal')).length).toBe(1)
+    mails.mockRestore()
+    const opened = await sql()`SELECT count(*)::int AS n FROM changes WHERE domain = 'notes-sync.example.com' AND kind = 'appeal_opened'`
+    expect(opened[0].n).toBe(1)
 
     r = await call(blockedRoute.GET as Route, '/v1/blocked?status=appeal')
     expect(r.json.items.map((i: any) => i.domain)).toEqual(['notes-sync.example.com'])
