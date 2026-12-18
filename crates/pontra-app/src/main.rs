@@ -66,8 +66,6 @@ fn main() {
         .setup(|app| {
             #[cfg(target_os = "macos")]
             app.set_activation_policy(tauri::ActivationPolicy::Accessory);
-            #[cfg(target_os = "macos")]
-            set_dock_icon();
             let data_dir = app.path().app_data_dir()?;
             std::fs::create_dir_all(&data_dir)?;
             let log_file = data_dir.join("pontra.log");
@@ -233,21 +231,5 @@ fn init_logging(file: &std::path::Path) {
     match std::fs::OpenOptions::new().create(true).append(true).open(file) {
         Ok(file) => tracing_subscriber::fmt().with_env_filter(filter).with_ansi(false).with_writer(Mutex::new(file)).init(),
         Err(_) => tracing_subscriber::fmt().with_env_filter(filter).init(),
-    }
-}
-
-/// The Dock and app switcher icon. A bundled app gets it from its .icns; this
-/// also covers running the binary on its own, where macOS would show a blank one.
-#[cfg(target_os = "macos")]
-fn set_dock_icon() {
-    use objc2::MainThreadMarker;
-    use objc2::AnyThread;
-    use objc2_app_kit::{NSApplication, NSImage};
-    use objc2_foundation::NSData;
-    let Some(main_thread) = MainThreadMarker::new() else { return };
-    let data = NSData::with_bytes(include_bytes!("../icons/icon.png"));
-    if let Some(image) = NSImage::initWithData(NSImage::alloc(), &data) {
-        let app = NSApplication::sharedApplication(main_thread);
-        unsafe { app.setApplicationIconImage(Some(&image)) };
     }
 }
