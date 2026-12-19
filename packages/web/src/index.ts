@@ -6,7 +6,7 @@
  * draws every screen itself.
  */
 
-export const PACKAGE_VERSION = '0.1.0'
+export const PACKAGE_VERSION = '0.1.1'
 /** The lowest Pontra protocol this package needs. */
 export const PROTOCOL = 1
 const PORTS = [47213, 47214, 47215]

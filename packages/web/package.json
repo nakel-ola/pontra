@@ -1,6 +1,6 @@
 {
   "name": "@pontra/web",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Run AI tasks on your visitors' own Claude Code or Codex, through the Pontra app on their computer.",
   "license": "MIT",
   "type": "module",
