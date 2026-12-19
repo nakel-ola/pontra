@@ -2,7 +2,7 @@
 # tests, the npm packages, and the pontra.dev site against a real Postgres.
 # Runs with read-only access and no secrets, so pull requests from forks are safe.
 
-name: ci
+name: Checks
 
 on:
   pull_request:
