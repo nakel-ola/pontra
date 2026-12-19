@@ -1,0 +1,53 @@
+# Publishes @pontra/web and @pontra/react to npm when a tag like npm-v0.1.1 is
+# pushed. Bump both package.json versions to match first.
+#
+# Uses npm trusted publishing: npm trusts this workflow directly, so no npm
+# token is stored, and every version gets a provenance statement linking it to
+# the commit that built it. Each package's Settings on npmjs.com names this
+# repo, this workflow file and the "npm" environment as its trusted publisher.
+
+name: npm
+
+on:
+  push:
+    tags: ['npm-v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    environment: npm
+    permissions:
+      contents: read
+      id-token: write # lets npm verify this workflow
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1 # v4.3.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm build && pnpm test
+
+      - name: Check the tag matches both versions
+        run: |
+          want="${GITHUB_REF_NAME#npm-v}"
+          for p in web react; do
+            have=$(node -p "require('./packages/$p/package.json').version")
+            [ "$have" = "$want" ] || { echo "packages/$p is $have, tag says $want"; exit 1; }
+          done
+
+      # pnpm pack turns workspace:* into real versions; npm publish does the
+      # trusted-publishing handshake and adds provenance.
+      - name: Publish
+        run: |
+          npm install -g npm@11
+          for p in web react; do
+            (cd packages/$p && pnpm pack --pack-destination ../../out)
+          done
+          npm publish out/pontra-web-*.tgz --access public
+          npm publish out/pontra-react-*.tgz --access public
