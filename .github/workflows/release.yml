@@ -10,7 +10,7 @@
 # updater signing key: a moved tag can't change what runs here. To update one,
 # point it at the new release's commit and change the comment beside it.
 
-name: release
+name: Release desktop app
 
 on:
   push:
@@ -22,6 +22,7 @@ permissions:
 
 jobs:
   draft:
+    name: Draft release
     if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
     steps:
@@ -34,6 +35,7 @@ jobs:
             gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --draft --title "Pontra ${TAG#v}" --notes ""
 
   build:
+    name: Build ${{ matrix.label }}
     needs: draft
     if: always() && (needs.draft.result == 'success' || needs.draft.result == 'skipped')
     strategy:
@@ -41,9 +43,11 @@ jobs:
       matrix:
         include:
           - os: windows-latest
+            label: Windows
             target: x86_64-pc-windows-msvc
             bundles: nsis
           - os: ubuntu-22.04
+            label: Linux
             target: x86_64-unknown-linux-gnu
             bundles: appimage,deb,rpm
     runs-on: ${{ matrix.os }}
