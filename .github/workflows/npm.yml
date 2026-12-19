@@ -5,6 +5,9 @@
 # token is stored, and every version gets a provenance statement linking it to
 # the commit that built it. Each package's Settings on npmjs.com names this
 # repo, this workflow file and the "npm" environment as its trusted publisher.
+#
+# The workflow only stages each version. Nothing goes public until a
+# maintainer approves it on npmjs.com (Staged Packages) with their passkey.
 
 name: npm
 
@@ -41,13 +44,14 @@ jobs:
             [ "$have" = "$want" ] || { echo "packages/$p is $have, tag says $want"; exit 1; }
           done
 
-      # pnpm pack turns workspace:* into real versions; npm publish does the
+      # pnpm pack turns workspace:* into real versions; npm does the
       # trusted-publishing handshake and adds provenance.
-      - name: Publish
+      - name: Stage for approval
         run: |
-          npm install -g npm@11
+          npm install -g npm@11.18.0
           for p in web react; do
             (cd packages/$p && pnpm pack --pack-destination ../../out)
           done
-          npm publish out/pontra-web-*.tgz --access public
-          npm publish out/pontra-react-*.tgz --access public
+          npm stage publish ./out/pontra-web-*.tgz --access public
+          npm stage publish ./out/pontra-react-*.tgz --access public
+          echo "Staged. Approve both on npmjs.com › Staged Packages." >> "$GITHUB_STEP_SUMMARY"
