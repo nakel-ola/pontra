@@ -48,6 +48,19 @@ for (const [platform, name] of Object.entries(updates)) {
   writeFileSync(join(dir, `${platform}.json`), JSON.stringify(manifest, null, 2) + '\n')
 }
 
+// Linux has three kinds of install. The updater looks for
+// `linux-x86_64-<kind>` first, then `linux-x86_64`, so each one updates from
+// its own kind of file: .deb and .rpm installs with dpkg or rpm (it asks for
+// the person's password), AppImages by replacing the file.
+const linux = { appimage: updates['linux-x86_64'] }
+for (const [kind, pattern] of [['deb', /_amd64\.deb$/], ['rpm', /\.x86_64\.rpm$/]]) {
+  const name = assets.find((a) => pattern.test(a))
+  if (name && assets.includes(`${name}.sig`)) linux[kind] = name
+}
+const platforms = { 'linux-x86_64': { url: `${base}/${linux.appimage}`, signature: signature(linux.appimage) } }
+for (const [kind, name] of Object.entries(linux)) platforms[`linux-x86_64-${kind}`] = { url: `${base}/${name}`, signature: signature(name) }
+writeFileSync(join(dir, 'linux-x86_64.json'), JSON.stringify({ version, notes, pub_date: pubDate, platforms }, null, 2) + '\n')
+
 const releasePath = join(root, 'site/lib/release.json')
 const release = JSON.parse(readFileSync(releasePath, 'utf8'))
 writeFileSync(releasePath, JSON.stringify({
@@ -55,6 +68,8 @@ writeFileSync(releasePath, JSON.stringify({
   version,
   date: pubDate.slice(0, 10),
   notes: `https://github.com/${repo}/releases/tag/${tag}`,
+  // The download page shows the apt and dnf steps once a release carries them.
+  linuxRepos: assets.includes('apt-InRelease') && assets.includes('rpm-repodata-repomd.xml.asc'),
   downloads: {
     mac: `${base}/${find(/_universal\.dmg$/, 'Mac DMG')}`,
     windows: `${base}/${updates['windows-x86_64']}`,

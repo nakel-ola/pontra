@@ -74,7 +74,8 @@ export function DownloadDesign({ release }: { release: Release }) {
 <Get url={d.appImage} className={button('linux')} style={{ alignSelf: "flex-start" }}>Download AppImage</Get>
 <div style={{ display: "flex", gap: "16px", flexWrap: "wrap" }}>
 <Get url={d.deb} style={{ fontSize: "14px", fontWeight: "600", color: "#f2f4f3" }}>.deb package</Get>
-<Get url={d.rpm} style={{ fontSize: "14px", fontWeight: "600", color: "#f2f4f3" }}>.rpm package</Get></div></div></section>
+<Get url={d.rpm} style={{ fontSize: "14px", fontWeight: "600", color: "#f2f4f3" }}>.rpm package</Get>
+{release.linuxRepos && <a href="#linux-repos" style={{ fontSize: "14px", fontWeight: "600", color: "#f2f4f3" }}>Install with apt or dnf</a>}</div></div></section>
 <section style={{ background: "#151a19", borderTop: "1px solid rgba(255,255,255,0.08)", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
 <div className="wrap" style={{ paddingTop: "80px", paddingBottom: "88px", display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(340px, 1fr))", gap: "48px" }}>
 <div style={{ display: "flex", flexDirection: "column", gap: "18px" }}>
@@ -107,6 +108,7 @@ export function DownloadDesign({ release }: { release: Release }) {
 <path d="M3 8.5l3 3 7-7.5" /></svg>
 <span>About 100 MB of space</span></span>
 <span style={{ fontSize: "13px", color: "#7f8a87", borderTop: "1px solid rgba(255,255,255,0.10)", paddingTop: "12px" }}>Latest version {release.version}{release.date ? ` · released ${formatDate(Date.parse(release.date))}` : ''}</span></div></div></section>
+{release.linuxRepos && <LinuxRepos />}
 <section className="wrap" style={{ paddingTop: "72px", paddingBottom: "88px", display: "flex", flexWrap: "wrap", gap: "24px", alignItems: "center", justifyContent: "space-between" }}>
 <div style={{ display: "flex", flexDirection: "column", gap: "8px" }}>
 <span style={{ fontSize: "22px", fontWeight: "700", letterSpacing: "-.02em" }}>Building a website?</span>
@@ -116,5 +118,32 @@ export function DownloadDesign({ release }: { release: Release }) {
 <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
 <path d="M5 12h14M13 6l6 6-6 6" /></svg></span>Read the developer docs</a></section>
     </>
+  )
+}
+
+const APT = `sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSLo /etc/apt/keyrings/pontra.asc https://pontra.dev/linux/pontra.asc
+echo "deb [arch=amd64 signed-by=/etc/apt/keyrings/pontra.asc] https://pontra.dev/apt stable main" \\
+  | sudo tee /etc/apt/sources.list.d/pontra.list
+sudo apt update && sudo apt install pontra`
+
+const DNF = `sudo curl -fsSLo /etc/yum.repos.d/pontra.repo https://pontra.dev/linux/pontra.repo
+sudo dnf install Pontra`
+
+/** Installing from Pontra's apt and dnf repositories, so system updates keep it current. */
+function LinuxRepos() {
+  return (
+    <section id="linux-repos" className="wrap" style={{ paddingTop: 72 }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 920 }}>
+      <h2 className="h2" style={{ fontSize: 32 }}>Install on Linux with apt or dnf</h2>
+      <span style={{ fontSize: 15.5, lineHeight: 1.6, color: '#c9cfcd' }}>
+        Add Pontra’s repository once, and your system’s updates keep Pontra up to date along with everything else. Every package and list is signed.
+      </span>
+      <span style={{ fontSize: 15, fontWeight: 700, marginTop: 10 }}>Ubuntu, Debian and others that use apt</span>
+      <div className="code" style={{ margin: 0 }}>{APT}</div>
+      <span style={{ fontSize: 15, fontWeight: 700, marginTop: 10 }}>Fedora, RHEL and others that use dnf</span>
+      <div className="code" style={{ margin: 0 }}>{DNF}</div>
+      </div>
+    </section>
   )
 }

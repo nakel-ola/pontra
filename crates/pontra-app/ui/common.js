@@ -316,7 +316,7 @@ export function updateInfo(u = update) {
   switch (u.state) {
     case 'checking': return { text: 'Checking for updates…', button: null }
     case 'current': return { text: `Up to date · checked ${new Date(u.checkedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}`, button: ['Check now', 'check-update'] }
-    case 'available': return { text: `Pontra ${u.version} is available`, button: ['Install', 'install-update'] }
+    case 'available': return { text: `Pontra ${u.version} is available${u.asksPassword ? '. Installing asks for your password.' : ''}`, button: ['Install', 'install-update'] }
     case 'downloading': return { text: `Downloading Pontra ${u.version}${u.percent != null ? ` · ${u.percent}%` : '…'}`, button: null }
     case 'ready': return { text: `Pontra ${u.version} is installed. Restart to start using it.`, button: ['Restart', 'restart-app'] }
     case 'failed': return { text: u.error, button: ['Try again', 'check-update'] }

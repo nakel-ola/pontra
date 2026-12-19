@@ -1,0 +1,7 @@
+[pontra]
+name=Pontra
+baseurl=https://pontra.dev/rpm
+enabled=1
+gpgcheck=1
+repo_gpgcheck=1
+gpgkey=https://pontra.dev/linux/pontra.asc
