@@ -1,7 +1,7 @@
 {
-  "version": "0.1.0",
-  "notes": "",
-  "pub_date": "2026-12-18T19:32:41.925Z",
-  "url": "https://github.com/nakel-ola/pontra/releases/download/v0.1.0/Pontra_0.1.0_amd64.AppImage",
-  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdzl1cWt4cllMT3l1SE5Fam9DRmFZY1d6NW00ZktDN1JDTmJpd3ZYWGRha0NNUytRYjUwMnI2U0c5OVM4VGpNRytmQ1o0dktaTERuVDlNRGJsWXBjekZBMEdUTWtHaUEwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3NjIyMDc5CWZpbGU6UG9udHJhXzAuMS4wX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4xLjAKVEc0SC9xZGhpellJQTk5N1ZHRFA2Z3BCRklaYmYyRUJySkdTRllOWkxjZGZNQ0FxYTRJRDd5a1IxdTc5SnNZVGZ1NXRFcUQ4ZkloZERrQjEzV3g5Qnc9PQo="
+  "version": "0.1.1",
+  "notes": "Fixes: the account menu no longer gets cut off, and websites are held more tightly to what you approved.",
+  "pub_date": "2026-12-19T10:24:40.728Z",
+  "url": "https://github.com/nakel-ola/pontra/releases/download/v0.1.1/Pontra_0.1.1_amd64.AppImage",
+  "signature": "dW50cnVzdGVkIGNvbW1lbnQ6IHNpZ25hdHVyZSBmcm9tIHRhdXJpIHNlY3JldCBrZXkKUlVUdzl1cWt4cllMT3pvaFJVbHIyWEN6VTlmS2x4Z0VQNWk4ZmJJSy9NMHAvM01PdTVFenpBVkp1ZXZSTjBiem1Wc0FtYlVxNGRuQ3dhTWREdTFra3lxQkJvRGFraXRhYmcwPQp0cnVzdGVkIGNvbW1lbnQ6IHRpbWVzdGFtcDoxNzk3Njc1NjU0CWZpbGU6UG9udHJhXzAuMS4xX2FtZDY0LkFwcEltYWdlCXZlcnNpb246MC4xLjEKNUN6Q09qYVlnb0VyVjBoeE9iV2R3L2JQN2RRQU1YbjVRSlhqMWhtZ2VqNDV1RUxnMVh1VlFldS9GN0RBc3pTQS9MbWp2ZlUwMk1iOEFNbU5qbENNQ2c9PQo="
 }
