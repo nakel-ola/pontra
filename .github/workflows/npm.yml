@@ -35,7 +35,6 @@ jobs:
           registry-url: https://registry.npmjs.org
           # No shared download cache in a job that can publish.
           package-manager-cache: false
-          cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build && pnpm test
 
