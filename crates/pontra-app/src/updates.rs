@@ -6,6 +6,11 @@
 //! tauri.conf.json. With "Install updates automatically" on, a new version
 //! downloads and installs by itself and starts the next time Pontra opens (or
 //! when the person clicks Restart). With it off, Pontra only says one is ready.
+//!
+//! On Linux, .deb and .rpm installs update with dpkg or rpm, which ask for the
+//! person's password, so there Pontra never installs by itself: it says an
+//! update is ready and installs when the person clicks Install. Those installs
+//! can also update through apt or dnf, from pontra.dev's repositories.
 
 use std::sync::Mutex;
 use std::time::Duration;
@@ -17,7 +22,7 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use crate::AppState;
 
 #[derive(Debug, Clone, Default, Serialize)]
-#[serde(rename_all = "camelCase", tag = "state")]
+#[serde(rename_all = "camelCase", rename_all_fields = "camelCase", tag = "state")]
 pub enum UpdateStatus {
     /// Not checked since Pontra started.
     #[default]
@@ -31,6 +36,8 @@ pub enum UpdateStatus {
     Available {
         version: String,
         notes: Option<String>,
+        /// Installing asks for the person's password (.deb and .rpm installs).
+        asks_password: bool,
     },
     Downloading {
         version: String,
@@ -66,6 +73,13 @@ fn now_ms() -> i64 {
     std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_millis() as i64).unwrap_or(0)
 }
 
+/// Whether installing an update asks for the person's password: true for
+/// .deb and .rpm installs, which update with dpkg or rpm.
+fn asks_password() -> bool {
+    use tauri::utils::config::BundleType;
+    matches!(tauri::utils::platform::bundle_type(), Some(BundleType::Deb | BundleType::Rpm))
+}
+
 /// Looks for a newer version. With `install`, also downloads and installs it.
 pub async fn check(app: &AppHandle, install: bool) -> UpdateStatus {
     // Don't step on a download that is already running, or redo a finished one.
@@ -81,10 +95,10 @@ pub async fn check(app: &AppHandle, install: bool) -> UpdateStatus {
         Ok(None) => set(app, UpdateStatus::Current { checked_at: now_ms() }),
         Ok(Some(update)) => {
             tracing::info!("update available: {}", update.version);
-            let status = UpdateStatus::Available { version: update.version.clone(), notes: update.body.clone() };
+            let status = UpdateStatus::Available { version: update.version.clone(), notes: update.body.clone(), asks_password: asks_password() };
             *app.state::<Updates>().pending.lock().expect("lock") = Some(update);
             set(app, status);
-            if install {
+            if install && !asks_password() {
                 return self::install(app).await;
             }
         }
@@ -172,4 +186,17 @@ pub async fn install_update(app: AppHandle) -> UpdateStatus {
 #[tauri::command]
 pub fn restart_app(app: AppHandle) {
     app.restart();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn statuses_reach_the_page_in_camel_case() {
+        let current = serde_json::to_value(UpdateStatus::Current { checked_at: 5 }).unwrap();
+        assert_eq!(current, serde_json::json!({ "state": "current", "checkedAt": 5 }));
+        let available = serde_json::to_value(UpdateStatus::Available { version: "1.0.0".into(), notes: None, asks_password: true }).unwrap();
+        assert_eq!(available["asksPassword"], true);
+    }
 }

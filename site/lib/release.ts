@@ -8,6 +8,8 @@ export type Release = {
   version: string
   date: string | null
   notes: string | null
+  /** The latest release carries the apt and dnf repositories. */
+  linuxRepos?: boolean
   downloads: { mac: string | null; windows: string | null; appImage: string | null; deb: string | null; rpm: string | null }
 }
 
